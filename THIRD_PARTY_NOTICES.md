@@ -32,7 +32,9 @@ SOFTWARE.
 ## Rust crates
 
 The `teravoice` executable is built from the crates listed in `Cargo.lock`, among them cpal (Apache-2.0),
-objc2, block2 and dispatch2 (MIT, or Zlib/Apache-2.0/MIT), serde, serde_json, toml and base64 (MIT OR Apache-2.0).
+objc2, block2 and dispatch2 (MIT, or Zlib/Apache-2.0/MIT), rustls (Apache-2.0, ISC or MIT), aws-lc-rs and aws-lc-sys
+(ISC, Apache-2.0 and OpenSSL-derived code), webpki-roots (CDLA-Permissive-2.0), tungstenite, ureq and
+security-framework (MIT OR Apache-2.0), serde, serde_json, toml and base64 (MIT OR Apache-2.0).
 
 ## Downloaded separately, not part of the app
 
