@@ -58,7 +58,7 @@ pub fn register(hotkey: Hotkey) -> Result<Registration, i32> {
     if status == 0 { Ok(Registration(out)) } else { Err(status) }
 }
 
-/// ショートカットのキーが今すべて押されているか。解放の通知が来なかったときの保険に使う。
+/// ショートカットのキーが今すべて押されているか。修飾キーを先に離すと解放の通知が来ないので、録音中はこれを見る。
 pub fn is_held(hotkey: Hotkey) -> bool {
     let m = hotkey.modifiers;
     let needed = [(m.shift, 1 << 17), (m.control, 1 << 18), (m.option, 1 << 19), (m.cmd, 1 << 20)];

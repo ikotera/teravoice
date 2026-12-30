@@ -11,7 +11,9 @@ use objc2_foundation::{NSArray, NSData, NSString};
 use std::time::{Duration, Instant};
 
 const PRIVATE_STATE: i32 = -1; // kCGEventSourceStatePrivate: 実際のキーボードの修飾キーと混ぜない
-const HID_TAP: u32 = 0;
+/// イベントを入れる位置（kCGAnnotatedSessionEventTap）。HID（0）やセッション（1）の入口に入れると、修飾キー無しの
+/// イベントで「cmd が離れた」と OS が記録し、押している間だけの録音がそこで終わってしまう（examples/insert_check.rs）。
+const TAP: u32 = 2;
 const FLAG_COMMAND: u64 = 1 << 20;
 const KEY_SPACE: u16 = 49;
 const KEY_V: u16 = 9;
@@ -59,7 +61,7 @@ impl Source {
             if !text.is_empty() {
                 ffi::CGEventKeyboardSetUnicodeString(event, text.len(), text.as_ptr());
             }
-            ffi::CGEventPost(HID_TAP, event);
+            ffi::CGEventPost(TAP, event);
             ffi::CFRelease(event);
         }
     }

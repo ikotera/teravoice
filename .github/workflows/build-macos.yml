@@ -44,6 +44,10 @@ jobs:
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - name: 押したままの挿入（合成のキー入力を使うので、ここでだけ動かす）
+        run: cargo run --locked -p teravoice-mac --example insert_check
+        timeout-minutes: 5
+
       - name: パッケージング（.app と確認用 CLI）
         run: |
           mkdir -p out
