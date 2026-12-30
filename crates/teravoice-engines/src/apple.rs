@@ -10,6 +10,9 @@ use teravoice_core::{Engine, EngineEvent, EngineSession, EventSink, Stabilizer};
 
 /// 話し終わってから結果が出そろうまでの上限。
 const FINISH_TIMEOUT: Duration = Duration::from_secs(15);
+/// 途中結果の末尾で確定させない文字数。書き換えは 697 回中 4 回だけだった（docs/measurements.md §6）。
+const HOLD: usize = 1;
+const GATHER: Duration = Duration::from_millis(50);
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub struct Apple {
@@ -80,27 +83,24 @@ impl Engine for Apple {
 
 /// 音声を送り、結果を確定した続きに直して送る。戻り値は最後に送るイベント（取り消しなら None）。
 fn follow(messages: &Receiver<Message>, mut input: Option<impl Write>, sink: &EventSink) -> Option<EngineEvent> {
-    let stopped = || Some(EngineEvent::Failed("macOS speech recognition stopped unexpectedly".into()));
-    let mut stabilizer = Stabilizer::new();
+    let mut stabilizer = Stabilizer::with_hold(HOLD);
     let mut last = String::new();
-    let mut send = |text: String| {
-        if !text.is_empty() {
-            let text = format!("{}{text}", separator(&last, &text));
-            last.clone_from(&text);
-            sink(EngineEvent::Append(text));
-        }
-    };
+    // 途中結果は 1 文字ずつ増えながら続けて届くので、少しためてから送る
+    let mut waiting = String::new();
+    let mut flush_at: Option<Instant> = None;
     let mut patience = FINISH_TIMEOUT;
     let mut finished: Option<Instant> = None;
-    loop {
-        let message = match finished {
+    let outcome = loop {
+        let deadline = [flush_at, finished.map(|at| at + patience)].into_iter().flatten().min();
+        let message = match deadline {
             None => messages.recv().map_err(|_| RecvTimeoutError::Disconnected),
-            Some(at) => messages.recv_timeout((at + patience).saturating_duration_since(Instant::now())),
+            Some(at) => messages.recv_timeout(at.saturating_duration_since(Instant::now())),
         };
         let mut write = |bytes: &[u8]| {
             // 書けないのは補助プロセスが終わったとき。理由は Line で届く
             input.as_mut().map(|i| i.write_all(bytes).and_then(|()| i.flush()))
         };
+        let mut added = String::new();
         match message {
             Ok(Message::Audio(samples)) if finished.is_none() && !samples.is_empty() => {
                 let pcm = pcm16(&samples);
@@ -114,27 +114,45 @@ fn follow(messages: &Receiver<Message>, mut input: Option<impl Write>, sink: &Ev
             }
             Ok(Message::Cancel) | Err(RecvTimeoutError::Disconnected) => return None,
             Err(RecvTimeoutError::Timeout) => {
-                return Some(EngineEvent::Failed("macOS speech recognition did not answer in time".into()));
+                if finished.is_some_and(|at| at.elapsed() >= patience) {
+                    break EngineEvent::Failed("macOS speech recognition did not answer in time".into());
+                }
             }
-            Ok(Message::Line(None)) => return stopped(),
+            Ok(Message::Line(None)) => {
+                break EngineEvent::Failed("macOS speech recognition stopped unexpectedly".into());
+            }
             Ok(Message::Line(Some(line))) => {
                 let Ok(answer) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
                 let text = tidy(answer["text"].as_str().unwrap_or_default());
                 match answer["type"].as_str() {
-                    Some("partial") => send(stabilizer.update(&text)),
-                    Some("final") => send(stabilizer.split(&text)),
+                    Some("partial") => added = stabilizer.update(&text),
+                    Some("final") => added = stabilizer.split(&text),
                     Some("installing") => {
                         patience = INSTALL_TIMEOUT;
-                        sink(EngineEvent::Notice("Downloading the macOS speech model…".into()));
+                        sink(EngineEvent::Notice("Preparing the macOS speech model…".into()));
                     }
                     Some("ready") => patience = FINISH_TIMEOUT,
-                    Some("end") => return Some(EngineEvent::Done),
-                    Some("error") => return Some(EngineEvent::Failed(text)),
+                    Some("end") => break EngineEvent::Done,
+                    Some("error") => break EngineEvent::Failed(text),
                     _ => {}
                 }
             }
         }
+        if !added.is_empty() {
+            waiting.push_str(separator(&last, &added));
+            waiting.push_str(&added);
+            last = added;
+            flush_at.get_or_insert_with(|| Instant::now() + GATHER);
+        }
+        if flush_at.is_some_and(|at| Instant::now() >= at) {
+            flush_at = None;
+            sink(EngineEvent::Append(std::mem::take(&mut waiting)));
+        }
+    };
+    if !waiting.is_empty() {
+        sink(EngineEvent::Append(waiting));
     }
+    Some(outcome)
 }
 
 /// 日本語の文字の隣に入る空白を除く（「午後 3時」→「午後3時」）。
@@ -183,7 +201,6 @@ mod tests {
         let text: String =
             events.iter().map(|e| if let EngineEvent::Append(t) = e { t.as_str() } else { panic!("{e:?}") }).collect();
         assert_eq!(text, "明日の会議は午後3時からです。よろしく。");
-        assert!(events.len() >= 3, "話している間にも出る: {events:?}");
         assert_eq!(written, [4, 0, 0, 0, 0, 64, 0, 128, 0, 0, 0, 0]);
     }
 

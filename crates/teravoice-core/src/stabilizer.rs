@@ -5,21 +5,33 @@
 //! 数文字は一致していても確定しない。確定した文字は後から変えない。後の認識が確定済みの部分と
 //! 食い違ったときは、文字の並びを突き合わせて「続き」の位置を探し、そこから後ろだけを足す。
 
-/// 最新の結果の末尾で、確定させない文字数。
+/// 最新の結果の末尾で、確定させない文字数（Kanaria で決めた値）。
 const HOLD: usize = 3;
 /// 同じ結果がこの回数だけ続いたら（話が途切れたら）、末尾まで確定する。
 const STILL: u32 = 3;
 
-#[derive(Default, Debug)]
+#[derive(Debug)]
 pub struct Stabilizer {
+    hold: usize,
     committed: Vec<char>,
     previous: Vec<char>,
     unchanged: u32,
 }
 
+impl Default for Stabilizer {
+    fn default() -> Self {
+        Self::with_hold(HOLD)
+    }
+}
+
 impl Stabilizer {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 末尾の `hold` 文字を確定させない。途中結果があまり変わらないエンジンでは小さくする。
+    pub fn with_hold(hold: usize) -> Self {
+        Self { hold, committed: Vec::new(), previous: Vec::new(), unchanged: 0 }
     }
 
     /// いまの区間で確定した文字。
@@ -39,7 +51,7 @@ impl Stabilizer {
             reading.len()
         } else {
             let agreed = self.previous.iter().zip(&reading).take_while(|(a, b)| a == b).count();
-            back_to_word_start(&reading, agreed.min(reading.len().saturating_sub(HOLD)))
+            back_to_word_start(&reading, agreed.min(reading.len().saturating_sub(self.hold)))
         };
         // 文末の句読点は、話の切れ目に付いて後で消えることが多いので、続きが来るまで待つ
         while end > 0 && is_mark(reading[end - 1]) {
