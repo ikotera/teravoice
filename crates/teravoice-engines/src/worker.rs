@@ -58,11 +58,7 @@ impl Worker {
     pub fn recognize(&mut self, samples: &[f32]) -> Result<String, String> {
         self.requests += 1;
         let id = self.requests.to_string();
-        let mut pcm = Vec::with_capacity(samples.len() * 2);
-        for sample in samples {
-            pcm.extend_from_slice(&((sample * 32768.0).round().clamp(-32768.0, 32767.0) as i16).to_le_bytes());
-        }
-        let pcm = base64::engine::general_purpose::STANDARD.encode(pcm);
+        let pcm = base64::engine::general_purpose::STANDARD.encode(crate::pcm16(samples));
         let request = format!(
             "{}\n{}\n",
             json!({"type": "chunk", "id": id, "seq": 0, "pcm": pcm}),

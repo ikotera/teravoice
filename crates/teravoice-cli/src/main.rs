@@ -1,25 +1,30 @@
 //! 音声ファイル（WAV）を話しているのと同じ速さで流し、確定した文字と時刻を出す。
 //!
-//!   teravoice-cli <speech の実行ファイル> <WAV>...
+//!   teravoice-cli kanaria <speech の実行ファイル> <WAV>...
+//!   teravoice-cli apple <teravoice-apple の実行ファイル> <WAV>...
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 use teravoice_core::audio::Resampler;
 use teravoice_core::{Engine, EngineEvent};
-use teravoice_engines::{Kanaria, Options};
+use teravoice_engines::{Apple, Kanaria, Options};
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
-    let (Some(program), files) = (args.next(), args.collect::<Vec<_>>()) else {
-        eprintln!("usage: teravoice-cli <speech> <file.wav>...");
-        return ExitCode::from(2);
+    let (name, program, files) = (args.next(), args.next().unwrap_or_default(), args.collect::<Vec<_>>());
+    let engine: Box<dyn Engine> = match name.as_deref() {
+        Some("kanaria") => Box::new(Kanaria::new(Options { program: program.into(), min_level_db: -50.0 })),
+        Some("apple") => Box::new(Apple { program: program.into(), language: "ja-JP".into() }),
+        _ => {
+            eprintln!("usage: teravoice-cli kanaria|apple <program> <file.wav>...");
+            return ExitCode::from(2);
+        }
     };
-    let engine = Kanaria::new(Options { program: program.into(), min_level_db: -50.0 });
     let mut code = ExitCode::SUCCESS;
     for file in &files {
         println!("== {}", Path::new(file).file_name().unwrap_or_default().to_string_lossy());
-        if let Err(error) = play(&engine, file) {
+        if let Err(error) = play(engine.as_ref(), file) {
             eprintln!("{error}");
             code = ExitCode::FAILURE;
         }
@@ -46,7 +51,7 @@ fn read(file: &str) -> Result<Vec<f32>, String> {
     Ok(out)
 }
 
-fn play(engine: &Kanaria, file: &str) -> Result<(), String> {
+fn play(engine: &dyn Engine, file: &str) -> Result<(), String> {
     let audio = read(file)?;
     let (sender, events) = channel();
     let started = Instant::now();
@@ -67,6 +72,7 @@ fn play(engine: &Kanaria, file: &str) -> Result<(), String> {
                 println!("{:6.2}  {part}", at.as_secs_f32());
                 text.push_str(&part);
             }
+            EngineEvent::Notice(text) => println!("{:6.2}  [{text}]", at.as_secs_f32()),
             EngineEvent::Done => {
                 println!("{:6.2}  done, {:.2} s after the end", at.as_secs_f32(), (at - spoken).as_secs_f32());
                 println!("        {text}");

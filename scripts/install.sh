@@ -21,7 +21,7 @@ gh run download "$run" -R $REPO -D "$work"
 ditto -x -k "$work"/*/teravoice.app.zip "$work/app"
 new=$work/app/teravoice.app
 xattr -dr com.apple.quarantine "$new" 2>/dev/null || true
-codesign --force --sign "$identity" "$new/Contents/MacOS/speech"
+codesign --force --sign "$identity" "$new/Contents/MacOS/speech" "$new/Contents/MacOS/teravoice-apple"
 codesign --force --sign "$identity" "$new"
 codesign --verify --deep --strict "$new"
 

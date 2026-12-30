@@ -121,6 +121,7 @@ impl Machine {
                 session.transcript.push_str(&text);
                 session.waiting.push_str(&text);
             }
+            EngineEvent::Notice(_) => {}
             EngineEvent::Done => session.ended = Some(None),
             EngineEvent::Failed(reason) => session.ended = Some(Some(reason)),
         }

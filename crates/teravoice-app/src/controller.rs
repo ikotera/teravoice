@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use teravoice_core::session::SessionId;
 use teravoice_core::{Action, Config, Engine, EngineEvent, EngineKind, Hotkey, InsertMethod, InsertTiming, Machine, Phase, text};
-use teravoice_engines::{Kanaria, NO_MODEL, Options, TestText};
+use teravoice_engines::{Apple, Kanaria, NO_MODEL, Options, TestText};
 use teravoice_mac::activity::Activity;
 use teravoice_mac::insert::{self, Paster, Target};
 use teravoice_mac::permissions::{self, Access};
@@ -141,6 +141,7 @@ impl Controller {
                     self.perform(actions);
                 }
                 Ok(Message::Key(false)) => self.release(),
+                Ok(Message::Engine(_, EngineEvent::Notice(text))) => update(|s| s.note = Some(text)),
                 Ok(Message::Engine(id, event)) => {
                     if let (EngineEvent::Failed(_), Some(running)) = (&event, self.running.get(&id)) {
                         running.capture.cancel(); // 認識できないなら、離すのを待たずにマイクを閉じる
@@ -250,6 +251,10 @@ impl Controller {
             EngineKind::Kanaria => {
                 self.loaded = true;
                 self.kanaria.begin(sink)
+            }
+            EngineKind::Apple => {
+                let language = self.config.apple.language.clone();
+                Apple { program: files::apple_path(), language }.begin(sink)
             }
             EngineKind::Test => TestText.begin(sink),
         };

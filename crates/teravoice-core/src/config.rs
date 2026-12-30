@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "kebab-case")]
 pub enum EngineKind {
     Kanaria,
+    /// macOS 標準の音声認識（SpeechAnalyzer）。
+    Apple,
     /// 決まった文を返す。挿入だけを確かめるためのもの。
     Test,
 }
@@ -37,6 +39,7 @@ pub struct Config {
     pub insert: Insert,
     pub recording: Recording,
     pub kanaria: Kanaria,
+    pub apple: Apple,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -66,6 +69,19 @@ pub struct Kanaria {
     pub unload_after_minutes: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Apple {
+    /// 認識する言語（BCP 47。例: `ja-JP`、`en-US`）。
+    pub language: String,
+}
+
+impl Default for Apple {
+    fn default() -> Self {
+        Self { language: "ja-JP".into() }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -74,6 +90,7 @@ impl Default for Config {
             insert: Insert::default(),
             recording: Recording::default(),
             kanaria: Kanaria::default(),
+            apple: Apple::default(),
         }
     }
 }
@@ -98,8 +115,12 @@ impl Default for Kanaria {
 
 const HEADER: &str = "# teravoice configuration. Choose \"Reload Configuration\" in the menu after editing.\n\
 # hotkey: cmd, shift, option, control and a key, such as \"cmd+delete\" or \"f13\"\n\
-# engine: \"kanaria\" or \"test\"    insert.method: \"type\" or \"paste\"    insert.timing: \"while-speaking\" or \"on-release\"\n\
+# engine: \"kanaria\", \"apple\" (macOS speech recognition) or \"test\"    insert.method: \"type\" or \"paste\"    insert.timing: \"while-speaking\" or \"on-release\"\n\
 # [insert.apps] sets the method for one app: \"com.apple.Terminal\" = \"paste\"\n\n";
+
+fn is_language(tag: &str) -> bool {
+    tag.starts_with(|c: char| c.is_ascii_alphabetic()) && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
 
 impl Config {
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -117,6 +138,9 @@ impl Config {
         }
         if !(1..=1440).contains(&config.kanaria.unload_after_minutes) {
             return Err("kanaria.unload_after_minutes must be 1 to 1440".into());
+        }
+        if !is_language(&config.apple.language) {
+            return Err("apple.language must be a tag such as ja-JP or en-US".into());
         }
         Ok(config)
     }
@@ -156,7 +180,7 @@ mod tests {
 
     #[test]
     fn mistakes_are_refused() {
-        for bad in ["hotkey = \"a\"", "engin = \"kanaria\"", "engine = \"x\"", "[recording]\nmax_seconds = 0", "[recording]\nmin_level_db = 5.0", "[kanaria]\nunload_after_minutes = 0", "not toml"] {
+        for bad in ["hotkey = \"a\"", "engin = \"kanaria\"", "engine = \"x\"", "[recording]\nmax_seconds = 0", "[recording]\nmin_level_db = 5.0", "[kanaria]\nunload_after_minutes = 0", "[apple]\nlanguage = \"--x\"", "not toml"] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
     }

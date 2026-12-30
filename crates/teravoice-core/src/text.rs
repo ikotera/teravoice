@@ -2,6 +2,7 @@
 pub const APP: &str = "teravoice";
 pub const ENGINE: &str = "Engine";
 pub const ENGINE_KANARIA: &str = "Kanaria v1.0";
+pub const ENGINE_APPLE: &str = "macOS Speech Recognition";
 pub const ENGINE_TEST: &str = "Test Text (No Recognition)";
 pub const INSERT: &str = "Insert Text";
 pub const INSERT_TYPE: &str = "While Speaking, by Typing";

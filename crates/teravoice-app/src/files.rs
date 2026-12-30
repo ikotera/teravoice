@@ -23,7 +23,16 @@ fn prepared_path() -> PathBuf {
 
 /// 同梱した speech.cpp の実行ファイル。
 pub fn speech_path() -> PathBuf {
-    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("speech"))).unwrap_or_default()
+    bundled("speech")
+}
+
+/// 同梱した、macOS 標準の認識の補助プロセス。
+pub fn apple_path() -> PathBuf {
+    bundled("teravoice-apple")
+}
+
+fn bundled(name: &str) -> PathBuf {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join(name))).unwrap_or_default()
 }
 
 /// 設定を読む。誤りがあれば既定値と理由を返す。
