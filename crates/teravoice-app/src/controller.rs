@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use teravoice_core::session::SessionId;
 use teravoice_core::{Action, Config, Engine, EngineEvent, EngineKind, Hotkey, InsertMethod, InsertTiming, Machine, Phase, text};
 use teravoice_engines::{Kanaria, NO_MODEL, Options, TestText};
+use teravoice_mac::activity::Activity;
 use teravoice_mac::insert::{self, Paster, Target};
 use teravoice_mac::permissions::{self, Access};
 use teravoice_mac::hotkey;
@@ -52,6 +53,7 @@ struct Running {
     paster: Paster,
     first_insert: Option<Duration>,
     inserts: u32,
+    _activity: Activity,
 }
 
 struct Controller {
@@ -251,11 +253,12 @@ impl Controller {
             }
             EngineKind::Test => TestText.begin(sink),
         };
+        let activity = Activity::begin();
         let capture = capture::start(id, pressed, self.play.clone(), session, self.sender.clone());
         let target = if self.play.is_some() { None } else { insert::frontmost() };
         self.running.insert(
             id,
-            Running { capture, pressed, released: None, target, paster: Paster::default(), first_insert: None, inserts: 0 },
+            Running { capture, pressed, released: None, target, paster: Paster::default(), first_insert: None, inserts: 0, _activity: activity },
         );
     }
 

@@ -1,6 +1,7 @@
 //! macOS 固有の処理。OS の C API を呼ぶため、このクレートでは unsafe を許可する（各呼び出しに理由を書く）。
 #![allow(unsafe_code)]
 
+pub mod activity;
 mod ffi;
 pub mod hotkey;
 pub mod insert;
