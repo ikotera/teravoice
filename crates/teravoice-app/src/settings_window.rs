@@ -8,7 +8,7 @@ use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send,
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationActivationPolicy, NSBackingStoreType,
     NSBitmapImageFileType, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSEventMask,
-    NSEventModifierFlags, NSFont, NSGridCellPlacement, NSGridView, NSLayoutConstraint, NSMenu, NSMenuItem,
+    NSEventModifierFlags, NSFont, NSGridCellPlacement, NSGridRowAlignment, NSGridView, NSLayoutConstraint, NSMenu, NSMenuItem,
     NSPopUpButton, NSTabView, NSTabViewItem, NSTextField, NSView, NSWindow, NSWindowDelegate, NSWindowStyleMask,
     NSWorkspace,
 };
@@ -335,6 +335,7 @@ impl Maker<'_> {
     fn tab(&self, title: &str, rows: &[(&NSView, &NSView)]) -> Retained<NSTabViewItem> {
         let rows: Vec<_> = rows.iter().map(|(a, b)| NSArray::from_slice(&[*a, *b])).collect();
         let grid = NSGridView::gridViewWithViews(&NSArray::from_retained_slice(&rows), self.mtm);
+        grid.setRowAlignment(NSGridRowAlignment::FirstBaseline);
         grid.setRowSpacing(10.0);
         grid.setColumnSpacing(8.0);
         grid.columnAtIndex(0).setXPlacement(NSGridCellPlacement::Trailing);
@@ -601,4 +602,6 @@ fn self_check(directory: &std::path::Path) {
         }
     });
     println!("settings check: ok");
+    with(|w| w.window.clone()).expect("画面がある").close();
+    panic!("窓を閉じたら終わる");
 }
