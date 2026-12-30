@@ -46,8 +46,8 @@ impl Service {
 pub(crate) fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     static PROVIDER: OnceLock<Arc<rustls::crypto::CryptoProvider>> = OnceLock::new();
     Arc::clone(PROVIDER.get_or_init(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        Arc::new(rustls::crypto::ring::default_provider())
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        Arc::new(rustls::crypto::aws_lc_rs::default_provider())
     }))
 }
 
