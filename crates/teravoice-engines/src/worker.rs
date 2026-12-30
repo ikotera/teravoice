@@ -21,7 +21,6 @@ pub struct Worker {
     stdin: Option<ChildStdin>,
     lines: Receiver<String>,
     requests: u64,
-    pub device: Device,
 }
 
 pub fn command(program: &Path) -> Command {
@@ -52,7 +51,7 @@ impl Worker {
             });
         }
         let stdin = child.stdin.take();
-        let mut worker = Self { child, stdin, lines, requests: 0, device };
+        let mut worker = Self { child, stdin, lines, requests: 0 };
         let ready = worker.next(Instant::now() + timeout)?;
         match (ready["type"].as_str(), ready["protocol"].as_u64()) {
             (Some("ready"), Some(PROTOCOL)) => Ok(worker),
