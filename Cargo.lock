@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-app"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "dispatch2",
  "objc2",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-cli"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hound",
  "teravoice-core",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "serde",
  "toml",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-engines"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64",
  "serde_json",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-mac"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "block2",
  "cpal",

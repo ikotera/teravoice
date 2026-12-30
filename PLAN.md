@@ -2,7 +2,7 @@
 
 - 作成日: 2026-12-30
 - 状態: 利用者が実機で音声入力できることを確認した（2026-12-31）。S4〜S7 を実装中
-- 現在の版: v0.2.1（§10）
+- 現在の版: v0.3.0（§10）
 - 参照アプリ: VoiceInk（操作の流れ）、macOS の「システム設定」（設定画面の見た目）
 - 参考実装: terahid・mouse-dict-ocr（自作、MIT OR Apache-2.0。コードを流用する）、speech.cpp（MIT。エンジンとして使う）、Handy（MIT。方式の参考）。VoiceInk は GPL-3.0 なので**コードは写さず**、方式だけを参考にする
 
@@ -13,6 +13,7 @@
 | 資料 | 内容 |
 |---|---|
 | [docs/steps/S0-S3.md](docs/steps/S0-S3.md) | S0〜S3 の実装の内容、確かめたこと、立ち会いの手順 |
+| [docs/steps/S4.md](docs/steps/S4.md) | S4: macOS 標準の認識 |
 | [docs/measurements.md](docs/measurements.md) | 計測記録 |
 | [docs/research/local-stt.md](docs/research/local-stt.md) | ローカルの認識エンジン（Kanaria、macOS の Speech framework） |
 | [docs/research/cloud-stt.md](docs/research/cloud-stt.md) | クラウドの API（OpenAI、Gemini、Claude） |
@@ -44,7 +45,7 @@
 | GUI | SwiftUI／GPUI／Tauri | 不採用 | SwiftUI は 2 言語になる。GPUI は依存 719 クレートでメニューバーの API が無い。Tauri は空の窓で 70.9 MB |
 | Kanaria | speech.cpp（Metal） | 採用 | この Mac で 7 秒の音声を約 0.12 秒で認識した。前処理もライブラリが行う。**子プロセス（`speech worker`）で使う**。終わらせればメモリが全部戻り、落ちてもアプリ本体は残る（S0 で確認） |
 | Kanaria | ort／sherpa-onnx | 予備 | ONNX Runtime の同梱が要り、CPU での実行になる。ort では前処理も自作になる |
-| macOS 標準 | SpeechAnalyzer（SpeechTranscriber） | 採用【仮】 | 日本語はこの Mac に導入済み。Swift 専用の API なので、**小さな Swift の部品を C ABI で Rust につなぐ**（Rust だけにできない唯一の箇所） |
+| macOS 標準 | SpeechAnalyzer（SpeechTranscriber） | 採用 | 日本語はこの Mac に導入済み。Swift 専用の API なので、**Swift の小さな補助プロセス**にする（Rust だけにできない唯一の箇所） |
 | macOS 標準 | SFSpeechRecognizer | 予備 | Rust だけで呼べるが、旧 API で、ヘッダーに 1 分の制限の記載がある |
 | クラウド | Gemini `gemini-transcribe-live-1`、OpenAI `gpt-live-transcribe` | 採用【仮】 | どちらも途中結果と、押している間だけの区切りに対応する。Rust 用の公式 SDK は無いので WebSocket を直接使う |
 | 整形 | Claude `claude-haiku-5-5` | 採用【仮】 | **Claude の API は音声を受け付けない**【事実】。認識後の文章の整形に使う（§4.5） |
@@ -119,7 +120,7 @@ flowchart LR
 | エンジン | 途中結果の作り方 | 音声の送り先 | 費用 |
 |---|---|---|---|
 | Kanaria v1.0（既定【仮】） | 0.3 秒ごと（認識が遅いときは延ばす）に先頭から認識し直し、続けて一致した部分を確定にする | 手元だけ | 無料 |
-| macOS 標準 | 暫定と確定が別々に返る | 手元だけ | 無料 |
+| macOS 標準 | 約 1 秒ごとに届く暫定の結果の、末尾 1 文字を除いた部分を確定にする | 手元だけ | 無料 |
 | Gemini | 暫定と確定が別々に返る。日本語の対応が公式に明記されている | Google | 約 $0.0064/分 |
 | OpenAI | 増えた分が順に返る。日本語の明記は見つからなかった【未確認】 | OpenAI | $0.017/分 |
 
@@ -190,7 +191,7 @@ S0 で確かめる。上ほど設計への影響が大きい。★は利用者�
 | V2 | ★ 日本語入力がオンのとき、変換中の文字があるときの挿入 | 予備の方法に替える |
 | V3 | **済**（§4.4）: cmd+delete の押下・解放の通知。cmd を先に離したとき、押し続けたとき | キーの状態の監視か、イベントタップ（入力監視の許可が要る）に替える |
 | V4 | **一部済**: 合成音声では確定まで 0.5〜1.5 秒、55 秒の録音も区切って最後まで認識した。残り: 利用者の声・雑音・英単語混じり★ | 確定の条件を変える。macOS 標準を既定にする |
-| V5 | macOS 標準: 日本語の精度、途中結果の遅れ、メモリ、必要な許可 | 既定から外す |
+| V5 | **済**（合成音声。[docs/measurements.md](docs/measurements.md) §6）: macOS 標準。残り: 利用者の声★ | 既定から外す |
 | V6 | **済**: 初めて Metal を使うときと、初めての場所に置いたときだけ遅い（§4.1）。残り: macOS の更新後に再び遅くなるか | 起動時に準備する（実装済み） |
 | V7 | ★ 押してから録音が始まるまでの時間（内蔵マイク、Bluetooth）。ログに記録される | AUHAL を直接使う |
 | V8 | **済**: 子プロセスを終わらせると、本体は 16 MB に戻った。同じプロセスに読み込む案は試していない | ― |
@@ -214,7 +215,7 @@ S0 で確かめる。上ほど設計への影響が大きい。★は利用者�
 |---|---|---|---|---|---|
 | R-001 | VoiceInk と同じような音声入力アプリ | 必須 | 計画済 | 全体 | チャットでの依頼を転記（R-012 まで同じ）。範囲は §2 |
 | R-002 | Kanaria に対応 | 必須 | 完了 | S3 | |
-| R-003 | macOS 標準のローカルモデルに対応 | 必須 | 計画済 | S4 | 小さな Swift の部品が要る |
+| R-003 | macOS 標準のローカルモデルに対応 | 必須 | 完了 | S4 | |
 | R-004 | Gemini に対応 | 必須 | 計画済 | S6 | |
 | R-005 | OpenAI に対応 | 必須 | 計画済 | S6 | |
 | R-006 | Claude に対応 | 必須 | 計画済 | S7 | 音声認識はできないので、整形として対応する（§9.2 Q4） |
@@ -236,22 +237,21 @@ S0 で確かめる。上ほど設計への影響が大きい。★は利用者�
 ```text
 teravoice/                    Cargo ワークスペース
 ├── crates/teravoice-core/    OS に依存しない部分。録音の状態、確定の判定、エンジンの trait、設定、文言
-├── crates/teravoice-engines/ Kanaria（S6・S7 で Gemini・OpenAI・整形を足す）
+├── crates/teravoice-engines/ Kanaria、macOS 標準（Swift の補助プロセスを含む）。S6・S7 で Gemini・OpenAI・整形を足す
 ├── crates/teravoice-mac/     ショートカット、マイク、挿入、許可、キーチェーン
-├── crates/teravoice-apple/   macOS 標準の認識（Swift の部品と C ABI。S4 で作る）
 ├── crates/teravoice-cli/     WAV を流して途中結果と時間を出す確認・計測用
 ├── crates/teravoice-app/     常駐（設定画面 --settings は S5）
 └── scripts/                  bundle.sh（Actions での組み立て）、install.sh（署名し直しと入れ替え）
 ```
 
-依存の向きは app・cli → mac・engines・apple → core。既定のビルド対象は core・engines・cli。
+依存の向きは app・cli → mac・engines → core。既定のビルド対象は core・engines・cli。
 
 ### 8.2 ステップ一覧
 
 | Step | 内容 | 主な要望 | 完了条件 | 版 |
 |---|---|---|---|---|
 | S0〜S3 | 【完了】コア、macOS の土台、Kanaria、CI。詳細と手順は [docs/steps/S0-S3.md](docs/steps/S0-S3.md) | R-002・R-007・R-009〜R-011 | §6 の★を立ち会いで確認し、§4.3・§4.4 を確定 | 0.2.0 |
-| S4 | macOS 標準の認識 | R-003 | 同じ音声で Kanaria と比べ、既定を決める | 0.3.0 |
+| S4 | 【完了】macOS 標準の認識 | R-003 | 同じ音声で Kanaria と比べる。既定は Q7 | 0.3.0 |
 | S5 | 設定画面（別プロセス）、許可の案内、ログイン時の起動 | R-008 | 窓を閉じるとプロセスが無くなり、常駐のメモリが開く前と同じ | 0.4.0 |
 | S6 | クラウドの認識: Gemini、OpenAI、失敗時のローカルへの切り替え | R-004・R-005 | 本物の API で 1 回ずつ通す。通信を切って切り替わる | 0.5.0 |
 | S7 | 整形: Claude、Gemini、OpenAI | R-006 | 失敗時に整形前の文章が入る | 0.6.0 |
@@ -296,6 +296,7 @@ teravoice/                    Cargo ワークスペース
 | Q3 | 途中で変わった文字の扱い | 確定した分だけを順に入れ、後から書き換えない |
 | Q4 | Claude の役割 | 認識後の整形に使う |
 | Q5 | AGENTS.md・CLAUDE.md | 共通テンプレートから作った |
+| Q6 | V1〜V3 がだめだったときの代わりの方法 | 不要になった（v0.2.1 で解決） |
 
 ### 9.2 未決
 
@@ -303,7 +304,7 @@ teravoice/                    Cargo ワークスペース
 
 | ID | 論点 | 選択肢 | AI の推奨 |
 |---|---|---|---|
-| Q6 | 立ち会いで V1〜V3 のどれかがだめだったときの代わりの方法 | §4.3 の①〜③ | 結果を見て決める |
+| Q7 | 既定のエンジン | Kanaria／macOS 標準 | 利用者の声で両方を試してから決める。合成音声では、macOS 標準が英単語・句読点・メモリ（約 54 MB と約 340 MB）で勝り、Kanaria は文字が細かく出る。決まるまで Kanaria のまま |
 
 ---
 
@@ -314,6 +315,7 @@ teravoice/                    Cargo ワークスペース
 | 0.1.0 | 2026-12-30 | 計画（PLAN.md、WISHLIST.md、調査メモ 3 件、事前計測）。コードは無い |
 | 0.2.0 | 2026-12-31 | S0〜S3 の試用版: コア、Kanaria、常駐アプリ、CI。実機の立ち会いは未了 |
 | 0.2.1 | 2026-12-31 | 修正: While Speaking, by Typing で最初の部分しか入らない（R-013） |
+| 0.3.0 | 2026-12-31 | S4: macOS 標準の認識 |
 
 ---
 
@@ -357,6 +359,7 @@ teravoice/                    Cargo ワークスペース
 | 2026-12-31 | GitHub Actions の macOS ランナーは合成のキー入力とアクセシビリティが許可済みで、ショートカット・文字の挿入・クリップボードを自分の窓に対して試験できる | v0.2.1 | 候補 |
 | 2026-12-31 | 性能の回避策は、遅い条件そのものを再現して効くか試す。CPU への切り替えは速い条件でだけ測って採用し、実際の初回では失敗した | S3 | 候補 |
 | 2026-12-31 | 一括認識のモデルでも、先頭から 0.3 秒ごとに認識し直し「2 回一致＋末尾 3 文字は保留」で、書き換えの無いリアルタイム入力にできる | S1 | 候補 |
+| 2026-12-31 | SpeechTranscriber は `fastResults` を付けないと、途中結果が話し終わりにまとめて届く。付けると約 1 秒ごと | S4 | 候補 |
 | 2026-12-30 | macOS 26 以降の SpeechAnalyzer は Swift 専用で、objc2 からは旧 API の SFSpeechRecognizer しか呼べない | 調査 | 候補 |
 | 2026-12-30 | VoiceInk の接続テストは HTTP 400 も成功とみなす。speech.cpp は `temperature` を 400 で拒否するので、テストは通るのに認識は失敗する | 事前の試行 | 候補 |
 
