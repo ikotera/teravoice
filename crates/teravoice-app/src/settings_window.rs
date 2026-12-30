@@ -47,6 +47,7 @@ struct Window {
     shortcut: Retained<NSButton>,
     microphone: Retained<NSPopUpButton>,
     insert: Retained<NSPopUpButton>,
+    polish: Retained<NSPopUpButton>,
     login: Retained<NSButton>,
     engine: Retained<NSPopUpButton>,
     language: Retained<NSPopUpButton>,
@@ -86,6 +87,12 @@ define_class!(
         fn choose_insert(&self, sender: &NSPopUpButton) {
             if let Some((method, timing, _)) = chosen(sender, &ui::INSERTS) {
                 change(|c| (c.insert.method, c.insert.timing) = (method, timing));
+            }
+        }
+        #[unsafe(method(choosePolish:))]
+        fn choose_polish(&self, sender: &NSPopUpButton) {
+            if let Some((polish, _)) = chosen(sender, &ui::POLISHES) {
+                change(|c| c.polish = polish);
             }
         }
         #[unsafe(method(toggleLogin:))]
@@ -285,6 +292,8 @@ fn refresh() {
             name => select(&w.microphone, name),
         }
         w.insert.selectItemAtIndex(ui::insert_index(&config).map_or(-1, |i| i as isize));
+        let polish = ui::POLISHES.iter().position(|p| p.0 == config.polish);
+        w.polish.selectItemAtIndex(polish.map_or(-1, |i| i as isize));
         let engine = ui::ENGINES.iter().position(|e| e.0 == config.engine);
         w.engine.selectItemAtIndex(engine.map_or(-1, |i| i as isize));
         select(&w.language, &config.language);
@@ -429,6 +438,7 @@ fn build(mtm: MainThreadMarker) -> Window {
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let microphone = m.popup(&names, sel!(chooseMicrophone:));
     let insert = m.popup(&ui::INSERTS.map(|i| i.2), sel!(chooseInsert:));
+    let polish = m.popup(&ui::POLISHES.map(|p| p.1), sel!(choosePolish:));
     let login = m.checkbox(text::LOGIN, sel!(toggleLogin:));
     let general = m.tab(
         text::TAB_GENERAL,
@@ -437,6 +447,8 @@ fn build(mtm: MainThreadMarker) -> Window {
             (&m.blank(), &m.hint(text::SHORTCUT_HINT)),
             (&m.label(text::MICROPHONE), &microphone),
             (&m.label(text::INSERT_LABEL), &insert),
+            (&m.label(text::POLISH_LABEL), &polish),
+            (&m.blank(), &m.hint(text::POLISH_HINT)),
             (&m.blank(), &login),
         ],
     );
@@ -542,6 +554,7 @@ fn build(mtm: MainThreadMarker) -> Window {
         shortcut,
         microphone,
         insert,
+        polish,
         login,
         engine,
         language,
@@ -639,6 +652,7 @@ fn self_check(directory: &std::path::Path) {
     };
     press(|w| &w.engine, 1);
     press(|w| &w.insert, 2);
+    press(|w| &w.polish, 1);
     press(|w| &w.language, 1);
     press(|w| &w.unload, 2);
     set_recording(true);
@@ -648,6 +662,7 @@ fn self_check(directory: &std::path::Path) {
     let config = files::read_config().expect("読める");
     assert_eq!(config.engine, ui::ENGINES[1].0);
     assert_eq!(config.insert.timing, ui::INSERTS[2].1);
+    assert_eq!(config.polish, ui::POLISHES[1].0);
     assert_eq!((config.language.as_str(), config.kanaria.unload_after_minutes), ("en-US", 15));
     assert_eq!(config.hotkey, "control+option+space");
     with(|w| {

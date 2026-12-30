@@ -14,7 +14,7 @@ use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSString, NSURL};
 use std::cell::RefCell;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
-use teravoice_core::{Config, EngineKind, InsertMethod, InsertTiming, Phase, text, version_label};
+use teravoice_core::{Config, EngineKind, InsertMethod, InsertTiming, Phase, PolishWith, text, version_label};
 use teravoice_mac::permissions::{self, Access};
 use teravoice_mac::{hotkey, insert};
 
@@ -24,6 +24,12 @@ pub const ENGINES: [(EngineKind, &str); 5] = [
     (EngineKind::Gemini, text::ENGINE_GEMINI),
     (EngineKind::OpenAi, text::ENGINE_OPENAI),
     (EngineKind::Test, text::ENGINE_TEST),
+];
+pub const POLISHES: [(PolishWith, &str); 4] = [
+    (PolishWith::Off, text::POLISH_OFF),
+    (PolishWith::Claude, text::POLISH_CLAUDE),
+    (PolishWith::Gemini, text::POLISH_GEMINI),
+    (PolishWith::OpenAi, text::POLISH_OPENAI),
 ];
 pub const INSERTS: [(InsertMethod, InsertTiming, &str); 3] = [
     (InsertMethod::Type, InsertTiming::WhileSpeaking, text::INSERT_TYPE),
@@ -54,6 +60,7 @@ struct Ui {
     note: Retained<NSMenuItem>,
     engines: Vec<Retained<NSMenuItem>>,
     inserts: Vec<Retained<NSMenuItem>>,
+    polishes: Vec<Retained<NSMenuItem>>,
     copy: Retained<NSMenuItem>,
     microphone: Retained<NSMenuItem>,
     accessibility: Retained<NSMenuItem>,
@@ -79,6 +86,12 @@ define_class!(
         fn choose_insert(&self, sender: &NSMenuItem) {
             if let Some((method, timing, _)) = usize::try_from(sender.tag()).ok().and_then(|i| INSERTS.get(i)) {
                 change(|config| (config.insert.method, config.insert.timing) = (*method, *timing));
+            }
+        }
+        #[unsafe(method(choosePolish:))]
+        fn choose_polish(&self, sender: &NSMenuItem) {
+            if let Some((polish, _)) = usize::try_from(sender.tag()).ok().and_then(|i| POLISHES.get(i)) {
+                change(|config| config.polish = *polish);
             }
         }
         #[unsafe(method(copyLast:))]
@@ -193,6 +206,7 @@ pub fn run(config: Config, config_error: Option<String>, check: bool, sender: Se
     };
     let engines: Vec<_> = ENGINES.iter().enumerate().map(|(i, e)| tagged(e.1, sel!(chooseEngine:), i)).collect();
     let inserts: Vec<_> = INSERTS.iter().enumerate().map(|(i, e)| tagged(e.2, sel!(chooseInsert:), i)).collect();
+    let polishes: Vec<_> = POLISHES.iter().enumerate().map(|(i, e)| tagged(e.1, sel!(choosePolish:), i)).collect();
     let state = menu_item(mtm, "", None, "");
     let note = menu_item(mtm, "", None, "");
     let copy = item(text::COPY_LAST, sel!(copyLast:), "c");
@@ -214,6 +228,7 @@ pub fn run(config: Config, config_error: Option<String>, check: bool, sender: Se
         &separator(),
         &submenu(mtm, text::ENGINE, &engines),
         &submenu(mtm, text::INSERT, &inserts),
+        &submenu(mtm, text::POLISH, &polishes),
         &item(text::SETTINGS, sel!(openSettings:), ","),
         &item(text::OPEN_CONFIG, sel!(openConfig:), ""),
         &item(text::RELOAD_CONFIG, sel!(reloadConfig:), "r"),
@@ -245,6 +260,7 @@ pub fn run(config: Config, config_error: Option<String>, check: bool, sender: Se
             note,
             engines,
             inserts,
+            polishes,
             copy,
             microphone,
             accessibility,
@@ -374,6 +390,9 @@ pub fn refresh() {
         let mark = |on: bool| if on { NSControlStateValueOn } else { NSControlStateValueOff };
         for (item, (engine, _)) in ui.engines.iter().zip(ENGINES) {
             item.setState(mark(ui.config.engine == engine));
+        }
+        for (item, (polish, _)) in ui.polishes.iter().zip(POLISHES) {
+            item.setState(mark(ui.config.polish == polish));
         }
         let insert = insert_index(&ui.config);
         for (i, item) in ui.inserts.iter().enumerate() {

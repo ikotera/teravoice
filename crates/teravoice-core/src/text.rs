@@ -10,6 +10,11 @@ pub const INSERT: &str = "Insert Text";
 pub const INSERT_TYPE: &str = "While Speaking, by Typing";
 pub const INSERT_PASTE: &str = "While Speaking, by Pasting";
 pub const INSERT_ON_RELEASE: &str = "After Release, by Pasting";
+pub const POLISH: &str = "Polish Text";
+pub const POLISH_OFF: &str = "Off";
+pub const POLISH_CLAUDE: &str = "With Claude";
+pub const POLISH_GEMINI: &str = "With Gemini";
+pub const POLISH_OPENAI: &str = "With OpenAI";
 pub const SETTINGS: &str = "Settings…";
 pub const COPY_LAST: &str = "Copy Last Transcript";
 pub const OPEN_CONFIG: &str = "Open Configuration File";
@@ -78,6 +83,8 @@ pub fn minutes(n: u64) -> String {
     if n == 1 { "1 minute".into() } else { format!("{n} minutes") }
 }
 
+pub const POLISH_LABEL: &str = "Polish text:";
+pub const POLISH_HINT: &str = "Fixes mistakes and removes fillers. The text is then inserted all at once, after you release the shortcut.";
 pub const KEY_SAVE: &str = "Save";
 pub const KEY_HINT: &str = "Keys are kept in your login keychain. To remove one, save an empty field.";
 pub const KEY_CHECKING: &str = "Checking…";
@@ -85,7 +92,7 @@ pub const KEY_WORKS: &str = "Saved. The key works";
 pub const KEY_REMOVED: &str = "Removed";
 pub const KEY_SAVED: &str = "Saved in Keychain";
 pub const KEY_NOT_SET: &str = "Not set";
-pub const CLOUD_HINT: &str = "Your voice is sent to Google or OpenAI only while you use that engine. If it fails, macOS recognizes the \
+pub const CLOUD_HINT: &str = "Your voice is sent to Google or OpenAI only while you use that engine. Polishing sends only the text. If it fails, macOS recognizes the \
 speech instead. With a Gemini key without billing, Google may use your voice to improve its products and people may review it.";
 
 pub fn api_key(service: &str) -> String {

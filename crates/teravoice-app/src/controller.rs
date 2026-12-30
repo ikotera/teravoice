@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use teravoice_core::session::SessionId;
-use teravoice_core::{Action, Config, Engine, EngineEvent, EngineKind, Fallback, Hotkey, InsertMethod, InsertTiming, Machine, Phase, text};
-use teravoice_engines::{Apple, Cloud, Kanaria, NO_MODEL, Options, Service, TestText};
+use teravoice_core::{Action, Config, Engine, EngineEvent, EngineKind, Fallback, Hotkey, InsertMethod, InsertTiming, Machine, Phase, PolishWith, text};
+use teravoice_engines::{Apple, Cloud, Kanaria, NO_MODEL, Options, Polish, Service, TestText};
 use teravoice_mac::activity::Activity;
 use teravoice_mac::insert::{self, Paster, Target};
 use teravoice_mac::permissions::{self, Access};
@@ -120,6 +120,11 @@ pub fn prepare() {
             s.note = result.err();
         });
     });
+}
+
+/// 使うときに初めてキーチェーンから読む（録音の開始を待たせない）。
+fn key_of(service: Service) -> Arc<dyn Fn() -> Option<String> + Send + Sync> {
+    Arc::new(move || secrets::get(service.account()))
 }
 
 impl Controller {
@@ -249,15 +254,25 @@ impl Controller {
             }
             return;
         }
-        let session = match self.config.engine {
+        let engine: Box<dyn Engine> = match self.config.engine {
             EngineKind::Kanaria => {
                 self.loaded = true;
-                self.kanaria.begin(sink)
+                Box::new(Arc::clone(&self.kanaria))
             }
-            EngineKind::Apple => self.apple().begin(sink),
-            EngineKind::Gemini => self.cloud(Service::Gemini).begin(sink),
-            EngineKind::OpenAi => self.cloud(Service::OpenAi).begin(sink),
-            EngineKind::Test => TestText.begin(sink),
+            EngineKind::Apple => Box::new(self.apple()),
+            EngineKind::Gemini => Box::new(self.cloud(Service::Gemini)),
+            EngineKind::OpenAi => Box::new(self.cloud(Service::OpenAi)),
+            EngineKind::Test => Box::new(TestText),
+        };
+        let polish = match self.config.polish {
+            PolishWith::Off => None,
+            PolishWith::Claude => Some(Service::Claude),
+            PolishWith::Gemini => Some(Service::Gemini),
+            PolishWith::OpenAi => Some(Service::OpenAi),
+        };
+        let session = match polish {
+            Some(service) => Polish { inner: engine, service, key: key_of(service), endpoint: None }.begin(sink),
+            None => engine.begin(sink),
         };
         let activity = Activity::begin();
         let capture = capture::start(id, pressed, self.play.clone(), self.config.recording.microphone.clone(), session, self.sender.clone());
@@ -276,7 +291,7 @@ impl Controller {
     fn cloud(&self, service: Service) -> Fallback {
         let primary = Cloud {
             service,
-            key: Arc::new(move || secrets::get(service.account())),
+            key: key_of(service),
             language: self.config.language.clone(),
             min_level_db: self.config.recording.min_level_db,
             endpoint: None,

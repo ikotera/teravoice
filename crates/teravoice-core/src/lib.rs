@@ -8,7 +8,7 @@ pub mod session;
 pub mod stabilizer;
 pub mod text;
 
-pub use config::{Config, EngineKind, InsertMethod, InsertTiming};
+pub use config::{Config, EngineKind, InsertMethod, InsertTiming, PolishWith};
 pub use engine::{Engine, EngineEvent, EngineSession, EventSink};
 pub use fallback::Fallback;
 pub use hotkey::Hotkey;

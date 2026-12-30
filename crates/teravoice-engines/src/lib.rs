@@ -3,6 +3,7 @@ mod apple;
 mod cloud;
 mod http;
 mod kanaria;
+mod polish;
 mod test_text;
 mod worker;
 
@@ -10,6 +11,7 @@ pub use apple::Apple;
 pub use cloud::Cloud;
 pub use http::{Service, check_key};
 pub use kanaria::{Kanaria, NO_MODEL, Options};
+pub use polish::Polish;
 pub use test_text::TestText;
 
 /// 16 ビット PCM（リトルエンディアン）にする。

@@ -37,3 +37,19 @@ pub trait Engine: Send + Sync {
     }
     fn shutdown(&self) {}
 }
+
+/// 共有しているエンジンも、そのまま包めるようにする。
+impl<T: Engine + ?Sized> Engine for std::sync::Arc<T> {
+    fn begin(&self, sink: EventSink) -> Box<dyn EngineSession> {
+        (**self).begin(sink)
+    }
+    fn prepare(&self) -> Result<(), String> {
+        (**self).prepare()
+    }
+    fn release_if_idle(&self, idle: std::time::Duration) -> bool {
+        (**self).release_if_idle(idle)
+    }
+    fn shutdown(&self) {
+        (**self).shutdown();
+    }
+}

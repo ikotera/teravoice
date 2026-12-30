@@ -15,6 +15,16 @@ pub enum EngineKind {
     Test,
 }
 
+/// 認識した文章を整える先。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PolishWith {
+    Off,
+    Claude,
+    Gemini,
+    OpenAi,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum InsertMethod {
@@ -40,6 +50,8 @@ pub struct Config {
     pub engine: EngineKind,
     /// 話す言語（BCP 47。例: `ja-JP`、`en-US`）。Kanaria は日本語だけなので使わない。
     pub language: String,
+    /// 整形。`off` 以外なら、離した後に整えた文章をまとめて入れる。
+    pub polish: PolishWith,
     pub insert: Insert,
     pub recording: Recording,
     pub kanaria: Kanaria,
@@ -88,6 +100,7 @@ impl Default for Config {
             hotkey: "cmd+delete".into(),
             engine: EngineKind::Kanaria,
             language: "ja-JP".into(),
+            polish: PolishWith::Off,
             insert: Insert::default(),
             recording: Recording::default(),
             kanaria: Kanaria::default(),
@@ -116,7 +129,8 @@ impl Default for Kanaria {
 
 const HEADER: &str = "# teravoice configuration. Choose \"Reload Configuration\" in the menu after editing.\n\
 # hotkey: cmd, shift, option, control and a key, such as \"cmd+delete\" or \"f13\"\n\
-# engine: \"kanaria\", \"apple\" (macOS speech recognition), \"gemini\", \"open-ai\" or \"test\"    insert.method: \"type\" or \"paste\"    insert.timing: \"while-speaking\" or \"on-release\"\n\
+# engine: \"kanaria\", \"apple\" (macOS speech recognition), \"gemini\", \"open-ai\" or \"test\"\n\
+# polish: \"off\", \"claude\", \"gemini\" or \"open-ai\"    insert.method: \"type\" or \"paste\"    insert.timing: \"while-speaking\" or \"on-release\"\n\
 # [insert.apps] sets the method for one app: \"com.apple.Terminal\" = \"paste\"\n\n";
 
 fn is_language(tag: &str) -> bool {
