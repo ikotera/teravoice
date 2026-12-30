@@ -90,15 +90,11 @@ pub fn peak_db(samples: &[f32]) -> f32 {
 }
 
 /// 話し声が入っているか。弱い雑音だけの音声を認識すると、無い言葉が出ることがある（実測）ので、その前に調べる。
-/// 一定の大きさの雑音を除くため、いちばん大きい所が静かな所の 2 倍以上あることも条件にする。
+/// 一定の大きさの雑音を除くため、いちばん大きい所がいちばん静かな所の 2 倍以上あることも条件にする。
 pub fn is_voiced(samples: &[f32], min_db: f32) -> bool {
-    let mut levels = levels(samples);
-    if levels.is_empty() {
-        return false;
-    }
-    levels.sort_by(f32::total_cmp);
-    let peak = levels[levels.len() - 1];
-    let floor = levels[levels.len() / 10];
+    let levels = levels(samples);
+    let peak = levels.iter().copied().fold(0.0, f32::max);
+    let floor = levels.iter().copied().fold(f32::MAX, f32::min);
     20.0 * peak.max(1e-6).log10() >= min_db && peak >= floor * 2.0
 }
 
