@@ -1,5 +1,5 @@
 //! macOS 標準の音声認識（SpeechAnalyzer）。Swift の補助プロセス（../apple/teravoice-apple.swift）を録音ごとに動かす。
-use crate::pcm16;
+use crate::{pcm16, tidy};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -155,16 +155,6 @@ fn follow(messages: &Receiver<Message>, mut input: Option<impl Write>, sink: &Ev
     Some(outcome)
 }
 
-/// 日本語の文字の隣に入る空白を除く（「午後 3時」→「午後3時」）。
-fn tidy(text: &str) -> String {
-    let chars: Vec<char> = text.trim().chars().collect();
-    let japanese = |c: Option<&char>| c.is_some_and(|c| matches!(*c as u32, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0x20000..=0x323AF));
-    (0..chars.len())
-        .filter(|&i| chars[i] != ' ' || !(japanese(chars.get(i.wrapping_sub(1))) || japanese(chars.get(i + 1))))
-        .map(|i| chars[i])
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,10 +200,5 @@ mod tests {
         assert_eq!(run(vec![line(r#"{"type":"error","text":"no"}"#)]).0, failed("no"));
         assert_eq!(run(vec![Message::Line(None)]).0, failed("macOS speech recognition stopped unexpectedly"));
         assert_eq!(run(vec![Message::Cancel]).0, None);
-    }
-
-    #[test]
-    fn spaces_stay_only_between_words() {
-        assert_eq!(tidy(" 午後 3時に open the door して "), "午後3時にopen the doorして");
     }
 }

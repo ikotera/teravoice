@@ -18,9 +18,11 @@ use teravoice_core::{Config, EngineKind, InsertMethod, InsertTiming, Phase, text
 use teravoice_mac::permissions::{self, Access};
 use teravoice_mac::{hotkey, insert};
 
-pub const ENGINES: [(EngineKind, &str); 3] = [
+pub const ENGINES: [(EngineKind, &str); 5] = [
     (EngineKind::Kanaria, text::ENGINE_KANARIA),
     (EngineKind::Apple, text::ENGINE_APPLE),
+    (EngineKind::Gemini, text::ENGINE_GEMINI),
+    (EngineKind::OpenAi, text::ENGINE_OPENAI),
     (EngineKind::Test, text::ENGINE_TEST),
 ];
 pub const INSERTS: [(InsertMethod, InsertTiming, &str); 3] = [

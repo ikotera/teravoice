@@ -9,6 +9,8 @@ pub enum EngineKind {
     Kanaria,
     /// macOS 標準の音声認識（SpeechAnalyzer）。
     Apple,
+    Gemini,
+    OpenAi,
     /// 決まった文を返す。挿入だけを確かめるためのもの。
     Test,
 }
@@ -36,10 +38,14 @@ pub enum InsertTiming {
 pub struct Config {
     pub hotkey: String,
     pub engine: EngineKind,
+    /// 話す言語（BCP 47。例: `ja-JP`、`en-US`）。Kanaria は日本語だけなので使わない。
+    pub language: String,
     pub insert: Insert,
     pub recording: Recording,
     pub kanaria: Kanaria,
-    pub apple: Apple,
+    /// v0.3.0 での言語の置き場所。読んだら `language` に移す。
+    #[serde(skip_serializing)]
+    apple: Option<Apple>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,17 +77,9 @@ pub struct Kanaria {
     pub unload_after_minutes: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Apple {
-    /// 認識する言語（BCP 47。例: `ja-JP`、`en-US`）。
-    pub language: String,
-}
-
-impl Default for Apple {
-    fn default() -> Self {
-        Self { language: "ja-JP".into() }
-    }
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+struct Apple {
+    language: String,
 }
 
 impl Default for Config {
@@ -89,10 +87,11 @@ impl Default for Config {
         Self {
             hotkey: "cmd+delete".into(),
             engine: EngineKind::Kanaria,
+            language: "ja-JP".into(),
             insert: Insert::default(),
             recording: Recording::default(),
             kanaria: Kanaria::default(),
-            apple: Apple::default(),
+            apple: None,
         }
     }
 }
@@ -117,7 +116,7 @@ impl Default for Kanaria {
 
 const HEADER: &str = "# teravoice configuration. Choose \"Reload Configuration\" in the menu after editing.\n\
 # hotkey: cmd, shift, option, control and a key, such as \"cmd+delete\" or \"f13\"\n\
-# engine: \"kanaria\", \"apple\" (macOS speech recognition) or \"test\"    insert.method: \"type\" or \"paste\"    insert.timing: \"while-speaking\" or \"on-release\"\n\
+# engine: \"kanaria\", \"apple\" (macOS speech recognition), \"gemini\", \"open-ai\" or \"test\"    insert.method: \"type\" or \"paste\"    insert.timing: \"while-speaking\" or \"on-release\"\n\
 # [insert.apps] sets the method for one app: \"com.apple.Terminal\" = \"paste\"\n\n";
 
 fn is_language(tag: &str) -> bool {
@@ -126,7 +125,10 @@ fn is_language(tag: &str) -> bool {
 
 impl Config {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let config: Self = toml::from_str(text).map_err(|e| e.message().to_string())?;
+        let mut config: Self = toml::from_str(text).map_err(|e| e.message().to_string())?;
+        if let Some(apple) = config.apple.take() {
+            config.language = apple.language;
+        }
         config.hotkey()?;
         let r = &config.recording;
         if !(1..=1800).contains(&r.max_seconds) {
@@ -141,8 +143,8 @@ impl Config {
         if !(1..=1440).contains(&config.kanaria.unload_after_minutes) {
             return Err("kanaria.unload_after_minutes must be 1 to 1440".into());
         }
-        if !is_language(&config.apple.language) {
-            return Err("apple.language must be a tag such as ja-JP or en-US".into());
+        if !is_language(&config.language) {
+            return Err("language must be a tag such as ja-JP or en-US".into());
         }
         Ok(config)
     }
@@ -181,8 +183,15 @@ mod tests {
     }
 
     #[test]
+    fn the_language_of_an_older_file_is_moved() {
+        let c = Config::parse("engine = \"apple\"\n[apple]\nlanguage = \"en-US\"").expect("読める");
+        assert_eq!(c.language, "en-US");
+        assert!(!c.to_toml().expect("書ける").contains("[apple]"));
+    }
+
+    #[test]
     fn mistakes_are_refused() {
-        for bad in ["hotkey = \"a\"", "engin = \"kanaria\"", "engine = \"x\"", "[recording]\nmax_seconds = 0", "[recording]\nmin_level_db = 5.0", "[kanaria]\nunload_after_minutes = 0", "[apple]\nlanguage = \"--x\"", "not toml"] {
+        for bad in ["hotkey = \"a\"", "engin = \"kanaria\"", "engine = \"x\"", "[recording]\nmax_seconds = 0", "[recording]\nmin_level_db = 5.0", "[kanaria]\nunload_after_minutes = 0", "language = \"--x\"", "not toml"] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }
     }

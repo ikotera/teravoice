@@ -9,7 +9,7 @@ use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationActivationPolicy, NSBackingStoreType,
     NSBitmapImageFileType, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSEventMask,
     NSEventModifierFlags, NSFont, NSGridCellPlacement, NSGridRowAlignment, NSGridView, NSLayoutConstraint, NSMenu, NSMenuItem,
-    NSPopUpButton, NSTabView, NSTabViewItem, NSTextField, NSView, NSWindow, NSWindowDelegate, NSWindowStyleMask,
+    NSPopUpButton, NSSecureTextField, NSStackView, NSTabView, NSTabViewItem, NSTextField, NSView, NSWindow, NSWindowDelegate, NSWindowStyleMask,
     NSWorkspace,
 };
 use objc2_foundation::{
@@ -21,18 +21,24 @@ use std::path::PathBuf;
 use std::ptr::null_mut;
 use teravoice_core::hotkey::Modifiers;
 use teravoice_core::{Config, Hotkey, text, version_label};
-use teravoice_engines::{Kanaria, Options};
+use teravoice_engines::{Kanaria, Options, Service, check_key};
 use teravoice_mac::permissions::{self, Access};
-use teravoice_mac::{login, mic};
+use teravoice_mac::{login, mic, secrets};
 
 const WIDTH: f64 = 560.0;
-const HEIGHT: f64 = 360.0;
+const HEIGHT: f64 = 400.0;
 const LANGUAGES: [&str; 2] = ["ja-JP", "en-US"];
 const UNLOAD_MINUTES: [u64; 5] = [1, 5, 15, 30, 60];
 
 thread_local! {
     static WINDOW: RefCell<Option<Window>> = const { RefCell::new(None) };
     static RECORDING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 1 つの提供者の API キー。`Service::ALL` と同じ順。
+struct KeyRow {
+    field: Retained<NSSecureTextField>,
+    state: Retained<NSTextField>,
 }
 
 struct Window {
@@ -50,6 +56,7 @@ struct Window {
     mic_state: Retained<NSTextField>,
     accessibility_state: Retained<NSTextField>,
     problem: Retained<NSTextField>,
+    keys: Vec<KeyRow>,
     kanaria: Kanaria,
     downloading: Cell<bool>,
     _target: Retained<Target>,
@@ -97,7 +104,7 @@ define_class!(
         #[unsafe(method(chooseLanguage:))]
         fn choose_language(&self, sender: &NSPopUpButton) {
             if let Some(language) = sender.titleOfSelectedItem() {
-                change(|c| c.apple.language = language.to_string());
+                change(|c| c.language = language.to_string());
             }
         }
         #[unsafe(method(chooseUnload:))]
@@ -109,6 +116,10 @@ define_class!(
         #[unsafe(method(modelAction:))]
         fn model_action(&self, _sender: Option<&AnyObject>) {
             model_action(self.mtm());
+        }
+        #[unsafe(method(saveKey:))]
+        fn save_key(&self, sender: &NSButton) {
+            save_key(usize::try_from(sender.tag()).unwrap_or(usize::MAX));
         }
         #[unsafe(method(openMicrophonePane:))]
         fn open_microphone_pane(&self, _sender: Option<&AnyObject>) {
@@ -225,6 +236,30 @@ fn model_action(mtm: MainThreadMarker) {
     }
 }
 
+/// 入力されたキーをキーチェーンに置き、使えるかを裏で確かめる。
+fn save_key(index: usize) {
+    let Some(service) = Service::ALL.get(index).copied() else { return };
+    let Some(key) = with(|w| w.keys.get(index).map(|r| r.field.stringValue().to_string())).flatten() else { return };
+    let key = key.trim().to_string();
+    let show = move |text: &str| {
+        with(|w| w.keys.get(index).map(|r| r.state.setStringValue(&NSString::from_str(text))));
+    };
+    if let Err(reason) = secrets::set(service.account(), &key) {
+        return show(&reason);
+    }
+    with(|w| w.keys.get(index).map(|r| r.field.setStringValue(&NSString::from_str("")))); // 画面に残さない
+    if key.is_empty() {
+        return show(text::KEY_REMOVED);
+    }
+    show(text::KEY_CHECKING);
+    std::thread::spawn(move || {
+        let result = check_key(service, &key);
+        dispatch2::DispatchQueue::main().exec_async(move || {
+            show(&result.err().unwrap_or_else(|| text::KEY_WORKS.into()));
+        });
+    });
+}
+
 /// 表示を今の設定と状態に合わせる。
 fn refresh() {
     let config = files::read_config();
@@ -252,7 +287,7 @@ fn refresh() {
         w.insert.selectItemAtIndex(ui::insert_index(&config).map_or(-1, |i| i as isize));
         let engine = ui::ENGINES.iter().position(|e| e.0 == config.engine);
         w.engine.selectItemAtIndex(engine.map_or(-1, |i| i as isize));
-        select(&w.language, &config.apple.language);
+        select(&w.language, &config.language);
         let minutes = config.kanaria.unload_after_minutes;
         select(&w.unload, &text::minutes(minutes));
         if let Some(item) = w.unload.selectedItem() {
@@ -422,11 +457,30 @@ fn build(mtm: MainThreadMarker) -> Window {
         &[
             (&m.label(text::ENGINE_LABEL), &engine),
             (&m.label(text::LANGUAGE), &language),
+            (&m.blank(), &m.hint(text::LANGUAGE_HINT)),
             (&m.label(text::KANARIA_MODEL), &model),
             (&m.blank(), &model_button),
             (&m.label(text::UNLOAD), &unload),
         ],
     );
+
+    let mut keys = Vec::new();
+    let mut rows: Vec<(Retained<NSView>, Retained<NSView>)> = Vec::new();
+    for (i, service) in Service::ALL.into_iter().enumerate() {
+        let field = NSSecureTextField::new(mtm);
+        field.widthAnchor().constraintEqualToConstant(230.0).setActive(true);
+        let button = m.button(text::KEY_SAVE, sel!(saveKey:));
+        button.setTag(i as isize);
+        let line = NSStackView::stackViewWithViews(&NSArray::from_slice(&[&*field as &NSView, &button]), mtm);
+        let state = m.hint("");
+        rows.push((Retained::into_super(Retained::into_super(m.label(&text::api_key(service.name())))), Retained::into_super(line)));
+        rows.push((m.blank(), Retained::into_super(Retained::into_super(state.clone()))));
+        keys.push(KeyRow { field, state });
+    }
+    rows.push((m.blank(), Retained::into_super(Retained::into_super(m.hint(text::KEY_HINT)))));
+    rows.push((m.blank(), Retained::into_super(Retained::into_super(m.hint(text::CLOUD_HINT)))));
+    let rows: Vec<(&NSView, &NSView)> = rows.iter().map(|(a, b)| (&**a, &**b)).collect();
+    let cloud = m.tab(text::TAB_CLOUD, &rows);
 
     let (mic_state, accessibility_state) = (m.label(""), m.label(""));
     let access = m.tab(
@@ -442,7 +496,7 @@ fn build(mtm: MainThreadMarker) -> Window {
     );
 
     let tabs = NSTabView::new(mtm);
-    for item in [&general, &engines, &access] {
+    for item in [&general, &engines, &cloud, &access] {
         tabs.addTabViewItem(item);
     }
     let version = m.hint(&format!("{} {}", text::APP, version_label()));
@@ -497,6 +551,7 @@ fn build(mtm: MainThreadMarker) -> Window {
         mic_state,
         accessibility_state,
         problem,
+        keys,
         kanaria: Kanaria::new(Options { program: files::speech_path(), min_level_db: 0.0 }),
         downloading: Cell::new(false),
         _target: target.clone(),
@@ -536,6 +591,14 @@ pub fn run(check: Option<PathBuf>) {
     if let Some(directory) = check {
         return self_check(&directory);
     }
+
+    // 確認用の起動では読まない（署名が違うと、キーチェーンの許可のダイアログが出る）
+    with(|w| {
+        for (row, service) in w.keys.iter().zip(Service::ALL) {
+            let saved = secrets::get(service.account()).is_some();
+            row.state.setStringValue(&NSString::from_str(if saved { text::KEY_SAVED } else { text::KEY_NOT_SET }));
+        }
+    });
 
     let keys = block2::RcBlock::new(|event: std::ptr::NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: AppKit が渡す有効なイベント。
@@ -585,7 +648,7 @@ fn self_check(directory: &std::path::Path) {
     let config = files::read_config().expect("読める");
     assert_eq!(config.engine, ui::ENGINES[1].0);
     assert_eq!(config.insert.timing, ui::INSERTS[2].1);
-    assert_eq!((config.apple.language.as_str(), config.kanaria.unload_after_minutes), ("en-US", 15));
+    assert_eq!((config.language.as_str(), config.kanaria.unload_after_minutes), ("en-US", 15));
     assert_eq!(config.hotkey, "control+option+space");
     with(|w| {
         let _ = std::fs::create_dir_all(directory);

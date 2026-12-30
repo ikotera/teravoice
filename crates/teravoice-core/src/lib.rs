@@ -2,6 +2,7 @@
 pub mod audio;
 pub mod config;
 pub mod engine;
+pub mod fallback;
 pub mod hotkey;
 pub mod session;
 pub mod stabilizer;
@@ -9,6 +10,7 @@ pub mod text;
 
 pub use config::{Config, EngineKind, InsertMethod, InsertTiming};
 pub use engine::{Engine, EngineEvent, EngineSession, EventSink};
+pub use fallback::Fallback;
 pub use hotkey::Hotkey;
 pub use session::{Action, Machine, Phase};
 pub use stabilizer::Stabilizer;

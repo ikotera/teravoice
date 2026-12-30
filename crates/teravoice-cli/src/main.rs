@@ -2,13 +2,15 @@
 //!
 //!   teravoice-cli kanaria <speech の実行ファイル> <WAV>...
 //!   teravoice-cli apple <teravoice-apple の実行ファイル> <WAV>...
+//!   TERAVOICE_API_KEY=… teravoice-cli gemini|openai - <WAV>...   （本物の API を呼ぶ。料金がかかる）
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 use teravoice_core::audio::Resampler;
 use teravoice_core::{Engine, EngineEvent};
-use teravoice_engines::{Apple, Kanaria, Options};
+use teravoice_engines::{Apple, Cloud, Kanaria, Options, Service};
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -16,8 +18,15 @@ fn main() -> ExitCode {
     let engine: Box<dyn Engine> = match name.as_deref() {
         Some("kanaria") => Box::new(Kanaria::new(Options { program: program.into(), min_level_db: -50.0 })),
         Some("apple") => Box::new(Apple { program: program.into(), language: "ja-JP".into() }),
+        Some(cloud @ ("gemini" | "openai")) => Box::new(Cloud {
+            service: if cloud == "gemini" { Service::Gemini } else { Service::OpenAi },
+            key: Arc::new(|| std::env::var("TERAVOICE_API_KEY").ok()),
+            language: "ja-JP".into(),
+            min_level_db: -50.0,
+            endpoint: None,
+        }),
         _ => {
-            eprintln!("usage: teravoice-cli kanaria|apple <program> <file.wav>...");
+            eprintln!("usage: teravoice-cli kanaria|apple|gemini|openai <program> <file.wav>...");
             return ExitCode::from(2);
         }
     };

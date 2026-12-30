@@ -8,6 +8,7 @@ pub mod insert;
 pub mod login;
 pub mod mic;
 pub mod permissions;
+pub mod secrets;
 
 /// メインスレッドで実行して結果を待つ。AppKit の状態を他のスレッドから読むときに使う。
 /// メインスレッドから呼ぶと固まるので呼ばないこと。

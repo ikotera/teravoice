@@ -8,12 +8,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use teravoice_core::session::SessionId;
-use teravoice_core::{Action, Config, Engine, EngineEvent, EngineKind, Hotkey, InsertMethod, InsertTiming, Machine, Phase, text};
-use teravoice_engines::{Apple, Kanaria, NO_MODEL, Options, TestText};
+use teravoice_core::{Action, Config, Engine, EngineEvent, EngineKind, Fallback, Hotkey, InsertMethod, InsertTiming, Machine, Phase, text};
+use teravoice_engines::{Apple, Cloud, Kanaria, NO_MODEL, Options, Service, TestText};
 use teravoice_mac::activity::Activity;
 use teravoice_mac::insert::{self, Paster, Target};
 use teravoice_mac::permissions::{self, Access};
-use teravoice_mac::hotkey;
+use teravoice_mac::{hotkey, secrets};
 
 pub enum Message {
     /// ショートカットの押下（true）と解放（false）。
@@ -254,10 +254,9 @@ impl Controller {
                 self.loaded = true;
                 self.kanaria.begin(sink)
             }
-            EngineKind::Apple => {
-                let language = self.config.apple.language.clone();
-                Apple { program: files::apple_path(), language }.begin(sink)
-            }
+            EngineKind::Apple => self.apple().begin(sink),
+            EngineKind::Gemini => self.cloud(Service::Gemini).begin(sink),
+            EngineKind::OpenAi => self.cloud(Service::OpenAi).begin(sink),
             EngineKind::Test => TestText.begin(sink),
         };
         let activity = Activity::begin();
@@ -267,6 +266,22 @@ impl Controller {
             id,
             Running { capture, pressed, released: None, target, paster: Paster::default(), first_insert: None, inserts: 0, _activity: activity },
         );
+    }
+
+    fn apple(&self) -> Apple {
+        Apple { program: files::apple_path(), language: self.config.language.clone() }
+    }
+
+    /// クラウドの認識。失敗したら macOS 標準で認識し直す（言語を選べて、メモリも小さいため）。
+    fn cloud(&self, service: Service) -> Fallback {
+        let primary = Cloud {
+            service,
+            key: Arc::new(move || secrets::get(service.account())),
+            language: self.config.language.clone(),
+            min_level_db: self.config.recording.min_level_db,
+            endpoint: None,
+        };
+        Fallback { primary: Box::new(primary), local: Arc::new(self.apple()), local_name: text::ENGINE_APPLE }
     }
 
     fn insert(&mut self, id: SessionId, text: &str) {

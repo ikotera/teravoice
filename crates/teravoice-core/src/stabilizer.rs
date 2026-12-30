@@ -66,6 +66,11 @@ impl Stabilizer {
         added.into_iter().collect()
     }
 
+    /// もう変わらないと分かっている続きを受け取る（増えた分だけが届くエンジン、別の所で確定した文字）。
+    pub fn accept(&mut self, text: &str) {
+        self.committed.extend(text.chars());
+    }
+
     /// 話し終わった後の認識結果を受け取り、まだ確定していない残りを返す。
     pub fn finish(&mut self, reading: &str) -> String {
         let reading: Vec<char> = reading.trim().chars().collect();

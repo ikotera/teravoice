@@ -3,6 +3,8 @@ pub const APP: &str = "teravoice";
 pub const ENGINE: &str = "Engine";
 pub const ENGINE_KANARIA: &str = "Kanaria v1.0";
 pub const ENGINE_APPLE: &str = "macOS Speech Recognition";
+pub const ENGINE_GEMINI: &str = "Gemini (Cloud)";
+pub const ENGINE_OPENAI: &str = "OpenAI (Cloud)";
 pub const ENGINE_TEST: &str = "Test Text (No Recognition)";
 pub const INSERT: &str = "Insert Text";
 pub const INSERT_TYPE: &str = "While Speaking, by Typing";
@@ -40,6 +42,7 @@ pub fn config_kept(reason: &str) -> String {
 pub const SETTINGS_TITLE: &str = "teravoice Settings";
 pub const TAB_GENERAL: &str = "General";
 pub const TAB_ENGINES: &str = "Engines";
+pub const TAB_CLOUD: &str = "Cloud";
 pub const TAB_PERMISSIONS: &str = "Permissions";
 pub const SHORTCUT: &str = "Shortcut:";
 pub const SHORTCUT_HINT: &str = "Hold it to talk. It does nothing else in any app while teravoice runs.";
@@ -49,7 +52,8 @@ pub const MICROPHONE_DEFAULT: &str = "System Default";
 pub const INSERT_LABEL: &str = "Insert text:";
 pub const LOGIN: &str = "Open at login";
 pub const ENGINE_LABEL: &str = "Engine:";
-pub const LANGUAGE: &str = "macOS language:";
+pub const LANGUAGE: &str = "Language:";
+pub const LANGUAGE_HINT: &str = "For macOS and cloud engines. Kanaria is for Japanese only.";
 pub const KANARIA_MODEL: &str = "Kanaria model:";
 pub const UNLOAD: &str = "Unload Kanaria after:";
 pub const DOWNLOAD: &str = "Download (282 MB)";
@@ -72,4 +76,18 @@ pub const OPEN_SYSTEM_SETTINGS: &str = "Open System Settings…";
 
 pub fn minutes(n: u64) -> String {
     if n == 1 { "1 minute".into() } else { format!("{n} minutes") }
+}
+
+pub const KEY_SAVE: &str = "Save";
+pub const KEY_HINT: &str = "Keys are kept in your login keychain. To remove one, save an empty field.";
+pub const KEY_CHECKING: &str = "Checking…";
+pub const KEY_WORKS: &str = "Saved. The key works";
+pub const KEY_REMOVED: &str = "Removed";
+pub const KEY_SAVED: &str = "Saved in Keychain";
+pub const KEY_NOT_SET: &str = "Not set";
+pub const CLOUD_HINT: &str = "Your voice is sent to Google or OpenAI only while you use that engine. If it fails, macOS recognizes the \
+speech instead. With a Gemini key without billing, Google may use your voice to improve its products and people may review it.";
+
+pub fn api_key(service: &str) -> String {
+    format!("{service} API key:")
 }

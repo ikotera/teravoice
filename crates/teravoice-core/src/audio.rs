@@ -4,7 +4,7 @@
 pub const RATE: usize = 16_000;
 const FRAME: usize = RATE * 30 / 1000;
 
-/// マイクの周波数から 16 kHz へ、少しずつ変換する（窓付き sinc）。
+/// 標本化周波数を、少しずつ変換する（窓付き sinc）。
 pub struct Resampler {
     from: usize,
     step: usize,
@@ -19,14 +19,18 @@ pub struct Resampler {
 
 impl Resampler {
     pub fn new(from: u32) -> Self {
-        let from = from.max(1) as usize;
-        let divisor = gcd(from, RATE);
-        let cutoff = (RATE as f64 / from as f64).min(1.0) * 0.94;
+        Self::between(from, RATE as u32)
+    }
+
+    pub fn between(from: u32, to: u32) -> Self {
+        let (from, to) = (from.max(1) as usize, to.max(1) as usize);
+        let divisor = gcd(from, to);
+        let cutoff = (to as f64 / from as f64).min(1.0) * 0.94;
         let half = (12.0 / cutoff).ceil() as usize;
         Self {
             from: from / divisor,
-            step: RATE / divisor,
-            phases: vec![None; RATE / divisor],
+            step: to / divisor,
+            phases: vec![None; to / divisor],
             half,
             cutoff,
             input: vec![0.0; half], // 先頭より前は無音とみなす
