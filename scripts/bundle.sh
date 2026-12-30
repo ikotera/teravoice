@@ -43,4 +43,4 @@ PLIST
 codesign --force --sign - "$APP/Contents/MacOS/speech"
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
-echo "==> 作成: $APP $VERSION（$(du -sh "$APP" | cut -f1)）"
+echo "==> 作成: ${APP} ${VERSION}（$(du -sh "$APP" | cut -f1)）"

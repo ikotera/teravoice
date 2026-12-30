@@ -33,4 +33,4 @@ fi
 ditto "$new" "$APP"
 codesign --verify --deep --strict "$APP"
 cmp "$new/Contents/MacOS/teravoice" "$APP/Contents/MacOS/teravoice"
-echo "==> $APP $(defaults read $APP/Contents/Info.plist CFBundleShortVersionString)（run $run）"
+echo "==> $APP $(defaults read $APP/Contents/Info.plist CFBundleShortVersionString)（run ${run}）"
