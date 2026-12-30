@@ -71,6 +71,12 @@ impl Kanaria {
         Self { options, pool: Arc::new(Mutex::new(pool)), model: Arc::default() }
     }
 
+    /// 取得したモデルを消す。
+    pub fn remove_model(&self) -> Result<(), String> {
+        let output = command(&self.options.program).args(["rm", MODEL]).output().map_err(|e| e.to_string())?;
+        if output.status.success() { Ok(()) } else { Err("the Kanaria model could not be removed".into()) }
+    }
+
     /// モデルのファイルが手元にあるか。
     pub fn has_model(&self) -> bool {
         has_model(&self.model, &self.options.program)

@@ -34,6 +34,27 @@ const KEYS: &[(&str, u16, &str)] = &[
     ("7", 26, "7"), ("8", 28, "8"), ("9", 25, "9"),
 ];
 
+impl Hotkey {
+    /// 押されたキーから作る。使えない組み合わせなら理由を返す。
+    pub fn from_press(key: u16, modifiers: Modifiers) -> Result<Self, String> {
+        let hotkey = Self { modifiers, key };
+        hotkey.to_config().ok_or_else(|| "this key cannot be used".to_string())?.parse()
+    }
+
+    /// 設定に書く形（例: `cmd+delete`）。
+    pub fn to_config(self) -> Option<String> {
+        let name = KEYS.iter().find(|k| k.1 == self.key)?.0;
+        let m = self.modifiers;
+        let mut text = String::new();
+        for (on, modifier) in [(m.control, "control+"), (m.option, "option+"), (m.shift, "shift+"), (m.cmd, "cmd+")] {
+            if on {
+                text.push_str(modifier);
+            }
+        }
+        Some(text + name)
+    }
+}
+
 impl FromStr for Hotkey {
     type Err = String;
 
@@ -94,6 +115,19 @@ mod tests {
         assert_eq!(key.to_string(), "⌘⌫");
         assert_eq!("Ctrl + Option + Space".parse::<Hotkey>().expect("空白と大文字").to_string(), "⌃⌥Space");
         assert_eq!("f13".parse::<Hotkey>().expect("ファンクションキー").key, 105);
+    }
+
+    #[test]
+    fn a_pressed_key_becomes_a_setting() {
+        let cmd = Modifiers { cmd: true, ..Modifiers::default() };
+        assert_eq!(Hotkey::from_press(51, cmd).expect("使える").to_config().as_deref(), Some("cmd+delete"));
+        assert!(Hotkey::from_press(0, Modifiers::default()).is_err()); // 文字が打てなくなる
+        assert!(Hotkey::from_press(200, cmd).is_err()); // 知らないキー
+        for (_, key, _) in KEYS {
+            let all = Modifiers { cmd: true, shift: true, option: true, control: true };
+            let hotkey = Hotkey::from_press(*key, all).expect("表のキー");
+            assert_eq!(hotkey.to_config().and_then(|t| t.parse().ok()), Some(hotkey));
+        }
     }
 
     #[test]

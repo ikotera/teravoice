@@ -7,9 +7,22 @@ pub struct Microphone {
     pub rate: u32,
 }
 
-/// 既定の入力機器を開く。`on_audio` は音声のスレッドで、モノラルにした音声を受け取る（待たせないこと）。
-pub fn open(mut on_audio: impl FnMut(Vec<f32>) + Send + 'static) -> Result<Microphone, String> {
-    let device = cpal::default_host().default_input_device().ok_or("no microphone was found")?;
+/// 使える入力機器の名前。
+pub fn names() -> Vec<String> {
+    let devices = cpal::default_host().input_devices();
+    devices.into_iter().flatten().filter_map(|d| name_of(&d)).collect()
+}
+
+fn name_of(device: &cpal::Device) -> Option<String> {
+    device.description().ok().map(|d| d.name().to_string())
+}
+
+/// 入力機器を開く。`name` が空か、その名前の機器が無ければ、macOS の既定の入力を使う。`on_audio` は音声のスレッドで、モノラルにした音声を受け取る（待たせないこと）。
+pub fn open(name: &str, mut on_audio: impl FnMut(Vec<f32>) + Send + 'static) -> Result<Microphone, String> {
+    let host = cpal::default_host();
+    let named = || host.input_devices().ok()?.find(|d| name_of(d).as_deref() == Some(name));
+    let chosen = if name.is_empty() { None } else { named() };
+    let device = chosen.or_else(|| host.default_input_device()).ok_or("no microphone was found")?;
     let supported = device.default_input_config().map_err(|e| e.to_string())?;
     let config = supported.config();
     let (rate, channels) = (config.sample_rate, usize::from(config.channels.max(1)));

@@ -8,6 +8,7 @@ pub const INSERT: &str = "Insert Text";
 pub const INSERT_TYPE: &str = "While Speaking, by Typing";
 pub const INSERT_PASTE: &str = "While Speaking, by Pasting";
 pub const INSERT_ON_RELEASE: &str = "After Release, by Pasting";
+pub const SETTINGS: &str = "Settings…";
 pub const COPY_LAST: &str = "Copy Last Transcript";
 pub const OPEN_CONFIG: &str = "Open Configuration File";
 pub const RELOAD_CONFIG: &str = "Reload Configuration";
@@ -33,4 +34,42 @@ pub fn hotkey_failed(hotkey: &str) -> String {
 }
 pub fn config_kept(reason: &str) -> String {
     format!("Configuration not applied: {reason}")
+}
+
+// ---- 設定画面 ----
+pub const SETTINGS_TITLE: &str = "teravoice Settings";
+pub const TAB_GENERAL: &str = "General";
+pub const TAB_ENGINES: &str = "Engines";
+pub const TAB_PERMISSIONS: &str = "Permissions";
+pub const SHORTCUT: &str = "Shortcut:";
+pub const SHORTCUT_HINT: &str = "Hold it to talk. It does nothing else in any app while teravoice runs.";
+pub const SHORTCUT_RECORDING: &str = "Press a Shortcut… (esc to cancel)";
+pub const MICROPHONE: &str = "Microphone:";
+pub const MICROPHONE_DEFAULT: &str = "System Default";
+pub const INSERT_LABEL: &str = "Insert text:";
+pub const LOGIN: &str = "Open at login";
+pub const ENGINE_LABEL: &str = "Engine:";
+pub const LANGUAGE: &str = "macOS language:";
+pub const KANARIA_MODEL: &str = "Kanaria model:";
+pub const UNLOAD: &str = "Unload Kanaria after:";
+pub const DOWNLOAD: &str = "Download (282 MB)";
+pub const DOWNLOADING: &str = "Downloading…";
+pub const REMOVE: &str = "Remove…";
+pub const REMOVE_TITLE: &str = "Remove the Kanaria model?";
+pub const REMOVE_BODY: &str =
+    "It frees 282 MB. Other apps that use speech.cpp share this file and will have to download it again.";
+pub const REMOVE_CONFIRM: &str = "Remove";
+pub const CANCEL: &str = "Cancel";
+pub const INSTALLED: &str = "Downloaded";
+pub const NOT_INSTALLED: &str = "Not downloaded";
+pub const ACCESS_MICROPHONE: &str = "Microphone:";
+pub const ACCESS_MICROPHONE_HINT: &str = "To hear you. It is open only while you hold the shortcut.";
+pub const ACCESS_ACCESSIBILITY: &str = "Accessibility:";
+pub const ACCESS_ACCESSIBILITY_HINT: &str = "To type the text at the cursor.";
+pub const ALLOWED: &str = "Allowed";
+pub const NOT_ALLOWED: &str = "Not allowed";
+pub const OPEN_SYSTEM_SETTINGS: &str = "Open System Settings…";
+
+pub fn minutes(n: u64) -> String {
+    if n == 1 { "1 minute".into() } else { format!("{n} minutes") }
 }

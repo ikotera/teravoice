@@ -41,6 +41,7 @@ pub fn start(
     id: SessionId,
     pressed: Instant,
     play: Option<PathBuf>,
+    microphone: String,
     session: Box<dyn EngineSession>,
     controller: Sender<Message>,
 ) -> Capture {
@@ -52,7 +53,7 @@ pub fn start(
         };
         let opened = match play {
             Some(path) => play_file(path, on_audio).map(|()| (None, RATE as u32)),
-            None => mic::open(on_audio).map(|m| {
+            None => mic::open(&microphone, on_audio).map(|m| {
                 let rate = m.rate;
                 (Some(m), rate)
             }),

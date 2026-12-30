@@ -2,6 +2,8 @@
 mod capture;
 mod controller;
 mod files;
+mod settings;
+mod settings_window;
 mod ui;
 
 use std::path::PathBuf;
@@ -28,6 +30,9 @@ fn main() {
                 println!("teravoice {}", teravoice_core::version_label());
                 return;
             }
+            "--settings" => return settings_window::run(None),
+            // 確認用: 画面を出さずに各タブを PNG に書き、部品を操作して設定ファイルに届くことを確かめる
+            "--settings-check" => return settings_window::run(words.next().map(Into::into)),
             "--check" => args.check = true,
             "--play" => {
                 args.play = words.next().map(Into::into);

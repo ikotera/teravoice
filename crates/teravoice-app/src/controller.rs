@@ -1,7 +1,7 @@
 //! 録音の進行。状態の判断は `teravoice_core::Machine` に任せ、ここでは OS とエンジンを動かす。
 //! 1 つのスレッドで順に処理するので、文字が入る順番が入れ替わらない。
 use crate::capture::{self, Capture, Stats};
-use crate::{files, ui};
+use crate::{files, settings, ui};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -100,7 +100,8 @@ pub fn prepare_if_needed() {
     });
 }
 
-fn prepare() {
+/// モデルの取得と GPU の初回の準備。
+pub fn prepare() {
     if std::mem::replace(&mut status().preparing, true) {
         return; // もう始めている
     }
@@ -113,6 +114,7 @@ fn prepare() {
         if result.is_ok() {
             files::set_prepared();
         }
+        settings::send(&format!("prepared {}", result.as_ref().err().map_or("", |e| e)));
         update(|s| {
             s.preparing = false;
             s.note = result.err();
@@ -259,7 +261,7 @@ impl Controller {
             EngineKind::Test => TestText.begin(sink),
         };
         let activity = Activity::begin();
-        let capture = capture::start(id, pressed, self.play.clone(), session, self.sender.clone());
+        let capture = capture::start(id, pressed, self.play.clone(), self.config.recording.microphone.clone(), session, self.sender.clone());
         let target = if self.play.is_some() { None } else { insert::frontmost() };
         self.running.insert(
             id,

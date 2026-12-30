@@ -2,7 +2,7 @@
 #![allow(unsafe_code)] // objc2 の AppKit の呼び出し（target-action）のため
 
 use crate::controller::{self, Message, status};
-use crate::files;
+use crate::{files, settings};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -18,16 +18,23 @@ use teravoice_core::{Config, EngineKind, InsertMethod, InsertTiming, Phase, text
 use teravoice_mac::permissions::{self, Access};
 use teravoice_mac::{hotkey, insert};
 
-const ENGINES: [(EngineKind, &str); 3] = [
+pub const ENGINES: [(EngineKind, &str); 3] = [
     (EngineKind::Kanaria, text::ENGINE_KANARIA),
     (EngineKind::Apple, text::ENGINE_APPLE),
     (EngineKind::Test, text::ENGINE_TEST),
 ];
-const INSERTS: [(InsertMethod, InsertTiming, &str); 3] = [
+pub const INSERTS: [(InsertMethod, InsertTiming, &str); 3] = [
     (InsertMethod::Type, InsertTiming::WhileSpeaking, text::INSERT_TYPE),
     (InsertMethod::Paste, InsertTiming::WhileSpeaking, text::INSERT_PASTE),
     (InsertMethod::Paste, InsertTiming::OnRelease, text::INSERT_ON_RELEASE),
 ];
+
+/// いまの設定が `INSERTS` のどれに当たるか。離した後に入れるときは、常に貼り付ける。
+pub fn insert_index(config: &Config) -> Option<usize> {
+    INSERTS.iter().position(|(method, timing, _)| {
+        config.insert.timing == *timing && (config.insert.method == *method || *timing == InsertTiming::OnRelease)
+    })
+}
 
 thread_local! {
     static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
@@ -75,6 +82,10 @@ define_class!(
         #[unsafe(method(copyLast:))]
         fn copy_last(&self, _sender: Option<&AnyObject>) {
             insert::copy(&status().last);
+        }
+        #[unsafe(method(openSettings:))]
+        fn open_settings(&self, _sender: Option<&AnyObject>) {
+            settings::open();
         }
         #[unsafe(method(openConfig:))]
         fn open_config(&self, _sender: Option<&AnyObject>) {
@@ -201,7 +212,8 @@ pub fn run(config: Config, config_error: Option<String>, check: bool, sender: Se
         &separator(),
         &submenu(mtm, text::ENGINE, &engines),
         &submenu(mtm, text::INSERT, &inserts),
-        &item(text::OPEN_CONFIG, sel!(openConfig:), ","),
+        &item(text::SETTINGS, sel!(openSettings:), ","),
+        &item(text::OPEN_CONFIG, sel!(openConfig:), ""),
         &item(text::RELOAD_CONFIG, sel!(reloadConfig:), "r"),
         &item(text::OPEN_LOG, sel!(openLog:), ""),
         &separator(),
@@ -272,6 +284,7 @@ fn change(edit: impl FnOnce(&mut Config)) {
     let Some(mut config) = UI.with(|ui| ui.borrow().as_ref().map(|ui| ui.config.clone())) else { return };
     edit(&mut config);
     let saved = files::save_config(&config);
+    settings::send("changed");
     apply(Ok(config));
     if let Err(reason) = saved {
         with_ui(|ui| ui.config_error = Some(reason));
@@ -291,6 +304,16 @@ fn apply(result: Result<Config, String>) {
     });
     register();
     refresh();
+}
+
+/// 設定画面からの知らせ。メインスレッドで呼ぶ。
+pub fn on_settings(line: &str) {
+    match line {
+        "reload" => apply(files::read_config()),
+        "suspend" => with_ui(|ui| ui.hotkey = None),
+        "resume" => register(),
+        _ => {}
+    }
 }
 
 fn with_ui(work: impl FnOnce(&mut Ui)) {
@@ -350,9 +373,9 @@ pub fn refresh() {
         for (item, (engine, _)) in ui.engines.iter().zip(ENGINES) {
             item.setState(mark(ui.config.engine == engine));
         }
-        for (item, (method, timing, _)) in ui.inserts.iter().zip(INSERTS) {
-            let same_method = ui.config.insert.method == method || timing == InsertTiming::OnRelease;
-            item.setState(mark(same_method && ui.config.insert.timing == timing));
+        let insert = insert_index(&ui.config);
+        for (i, item) in ui.inserts.iter().enumerate() {
+            item.setState(mark(insert == Some(i)));
         }
 
         let missing = microphone != Access::Granted || !accessibility;

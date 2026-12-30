@@ -5,6 +5,7 @@ pub mod activity;
 mod ffi;
 pub mod hotkey;
 pub mod insert;
+pub mod login;
 pub mod mic;
 pub mod permissions;
 

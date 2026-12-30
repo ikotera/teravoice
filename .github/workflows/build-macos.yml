@@ -48,6 +48,10 @@ jobs:
         run: cargo run --locked -p teravoice-mac --example insert_check
         timeout-minutes: 5
 
+      - name: 設定画面の部品（画面には出さず、操作が設定ファイルに届くことを確かめる）
+        run: HOME=$(mktemp -d) cargo run --locked -p teravoice-app -- --settings-check "$RUNNER_TEMP/settings"
+        timeout-minutes: 3
+
       - name: パッケージング（.app と確認用 CLI）
         run: |
           mkdir -p out

@@ -60,6 +60,8 @@ pub struct Recording {
     pub max_seconds: u64,
     /// これより小さい音は話し声とみなさない（dBFS）。
     pub min_level_db: f32,
+    /// マイクの名前。空なら macOS の既定の入力。
+    pub microphone: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -103,7 +105,7 @@ impl Default for Insert {
 
 impl Default for Recording {
     fn default() -> Self {
-        Self { min_hold_ms: 300, max_seconds: 300, min_level_db: -50.0 }
+        Self { min_hold_ms: 300, max_seconds: 300, min_level_db: -50.0, microphone: String::new() }
     }
 }
 
