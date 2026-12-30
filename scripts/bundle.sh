@@ -16,7 +16,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$TARGET_DIR/release/$NAME" "$APP/Contents/MacOS/$NAME"
 scripts/fetch_speech.sh "$APP/Contents/MacOS/speech"
-swiftc -O -parse-as-library -target arm64-apple-macos26.0 -o "$APP/Contents/MacOS/teravoice-apple" apple/teravoice-apple.swift
+swiftc -O -parse-as-library -target arm64-apple-macos26.0 -o "$APP/Contents/MacOS/teravoice-apple" crates/teravoice-engines/apple/teravoice-apple.swift
 strip "$APP/Contents/MacOS/teravoice-apple"
 cp THIRD_PARTY_NOTICES.md LICENSE-MIT LICENSE-APACHE "$APP/Contents/Resources/"
 

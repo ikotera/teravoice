@@ -1,4 +1,4 @@
-//! macOS 標準の音声認識（SpeechAnalyzer）。Swift の補助プロセス（apple/teravoice-apple.swift）を録音ごとに動かす。
+//! macOS 標準の音声認識（SpeechAnalyzer）。Swift の補助プロセス（../apple/teravoice-apple.swift）を録音ごとに動かす。
 use crate::pcm16;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
