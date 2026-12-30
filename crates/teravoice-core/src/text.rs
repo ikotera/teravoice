@@ -1,0 +1,35 @@
+//! 画面の文言（英語）。ここ以外に文言を書かない。
+pub const APP: &str = "teravoice";
+pub const ENGINE: &str = "Engine";
+pub const ENGINE_KANARIA: &str = "Kanaria v1.0";
+pub const ENGINE_TEST: &str = "Test Text (No Recognition)";
+pub const INSERT: &str = "Insert Text";
+pub const INSERT_TYPE: &str = "While Speaking, by Typing";
+pub const INSERT_PASTE: &str = "While Speaking, by Pasting";
+pub const INSERT_ON_RELEASE: &str = "After Release, by Pasting";
+pub const COPY_LAST: &str = "Copy Last Transcript";
+pub const OPEN_CONFIG: &str = "Open Configuration File";
+pub const RELOAD_CONFIG: &str = "Reload Configuration";
+pub const OPEN_LOG: &str = "Show Log in Finder";
+pub const ALLOW_MICROPHONE: &str = "Allow Microphone…";
+pub const ALLOW_ACCESSIBILITY: &str = "Allow Accessibility…";
+pub const QUIT: &str = "Quit teravoice";
+
+pub const LISTENING: &str = "Listening…";
+pub const FINISHING: &str = "Finishing…";
+pub const PREPARING: &str = "Preparing Kanaria… (first launch or update)";
+pub const NEEDS_MICROPHONE: &str = "Microphone access is needed";
+pub const NEEDS_ACCESSIBILITY: &str = "Accessibility access is needed to insert text";
+pub const APP_CHANGED: &str = "Stopped: the active app changed. Use Copy Last Transcript";
+pub const SECURE_INPUT: &str = "Stopped: a password field is active";
+pub const NO_SPEECH: &str = "No speech was heard";
+
+pub fn ready(hotkey: &str) -> String {
+    format!("Hold {hotkey} to talk")
+}
+pub fn hotkey_failed(hotkey: &str) -> String {
+    format!("{hotkey} is in use by another app")
+}
+pub fn config_kept(reason: &str) -> String {
+    format!("Configuration not applied: {reason}")
+}

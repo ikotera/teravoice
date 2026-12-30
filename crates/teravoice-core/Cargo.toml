@@ -1,0 +1,16 @@
+[package]
+name = "teravoice-core"
+description = "teravoice の OS に依存しない部分（確定の判定・録音の状態・設定・音声の前処理）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+
+[lints]
+workspace = true

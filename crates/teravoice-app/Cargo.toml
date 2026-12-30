@@ -1,0 +1,25 @@
+[package]
+name = "teravoice-app"
+description = "teravoice の常駐アプリ（メニューバー）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "teravoice"
+path = "src/main.rs"
+
+[dependencies]
+teravoice-core = { path = "../teravoice-core" }
+teravoice-engines = { path = "../teravoice-engines" }
+teravoice-mac = { path = "../teravoice-mac" }
+dispatch2 = "0.3.1"
+objc2 = "0.6.4"
+objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+
+[lints]
+workspace = true

@@ -1,0 +1,60 @@
+# テスト・clippy・.app の組み立て（雛形: dotfiles/shared-references/dev/templates/build-macos.yml）。
+# API キーなどの秘密は置かない。音声・モデルを使う試験は手元で行う。
+name: build-macos
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE*"
+      - ".gitignore"
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: テスト
+        run: cargo test --workspace --locked
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: パッケージング（.app と確認用 CLI）
+        run: |
+          mkdir -p out
+          scripts/bundle.sh
+          ditto -c -k --sequesterRsrc --keepParent dist/teravoice.app out/teravoice.app.zip
+          cargo build --release --locked -p teravoice-cli
+          tar -C target/release -czf out/teravoice-cli.tar.gz teravoice-cli
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: teravoice-macos-arm64-${{ github.sha }}
+          path: out/*
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,17 @@
+[package]
+name = "teravoice-cli"
+description = "音声ファイルを話しているように流し、途中結果と時間を出す確認・計測用の CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+teravoice-core = { path = "../teravoice-core" }
+teravoice-engines = { path = "../teravoice-engines" }
+hound = "3.5"
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "teravoice-engines"
+description = "teravoice の認識エンジン（Kanaria。speech.cpp を子プロセスで動かす）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+teravoice-core = { path = "../teravoice-core" }
+base64 = "0.22"
+serde_json = "1"
+
+[lints]
+workspace = true

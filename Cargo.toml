@@ -1,0 +1,26 @@
+# teravoice の Cargo ワークスペース（構成は PLAN.md §8.1）
+[workspace]
+resolver = "2"
+members = ["crates/teravoice-core", "crates/teravoice-engines", "crates/teravoice-cli", "crates/teravoice-mac", "crates/teravoice-app"]
+# GUI・OS に依存しないクレートだけを既定の対象にする
+default-members = ["crates/teravoice-core", "crates/teravoice-engines", "crates/teravoice-cli"]
+
+[workspace.package]
+# 版の唯一の正本。scripts/bump_version.sh で上げる
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ikotera/teravoice"
+
+[workspace.lints.rust]
+# OS の API を呼ぶモジュールだけ #![allow(unsafe_code)] とし、理由を書く
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

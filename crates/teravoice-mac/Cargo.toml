@@ -1,0 +1,21 @@
+[package]
+name = "teravoice-mac"
+description = "teravoice の macOS 固有部分（ショートカット・マイク・文字の挿入・許可）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+teravoice-core = { path = "../teravoice-core" }
+block2 = "0.6.2"
+cpal = "0.17.3"
+dispatch2 = "0.3.1"
+objc2 = "0.6.4"
+objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+
+[lints]
+workspace = true
