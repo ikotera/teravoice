@@ -111,7 +111,7 @@ fn run(signals: &Receiver<Signal>, mut session: Box<dyn EngineSession>, rate: u3
 fn play_file(path: PathBuf, on_audio: impl Fn(Vec<f32>) + Send + 'static) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let samples: Vec<f32> =
-        bytes.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+        bytes.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0).collect();
     std::thread::spawn(move || {
         for part in samples.chunks(RATE / 50) {
             std::thread::sleep(Duration::from_millis(20));
