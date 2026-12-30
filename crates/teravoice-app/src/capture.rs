@@ -113,8 +113,10 @@ fn play_file(path: PathBuf, on_audio: impl Fn(Vec<f32>) + Send + 'static) -> Res
     let samples: Vec<f32> =
         bytes.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0).collect();
     std::thread::spawn(move || {
-        for part in samples.chunks(RATE / 50) {
-            std::thread::sleep(Duration::from_millis(20));
+        // 負荷が高いと短い待ちが数倍に延びるので、待った回数ではなく経過時間に合わせる
+        let started = Instant::now();
+        for (i, part) in samples.chunks(RATE / 50).enumerate() {
+            std::thread::sleep((Duration::from_millis(20) * (i as u32 + 1)).saturating_sub(started.elapsed()));
             on_audio(part.to_vec());
         }
     });

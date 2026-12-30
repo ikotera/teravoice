@@ -337,7 +337,7 @@ impl Controller {
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             let _ = sender.send(Message::Key(true));
-            std::thread::sleep(Duration::from_secs_f64(seconds * 1.15 + 0.2));
+            std::thread::sleep(Duration::from_secs_f64(seconds + 0.3));
             let _ = sender.send(Message::Key(false));
         });
     }

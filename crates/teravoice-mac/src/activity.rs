@@ -1,5 +1,5 @@
 //! 録音の間だけ、macOS にタイマーや処理を間引かれないようにする（App Nap の抑制）。
-//! 窓の無い常駐アプリは裏のアプリとして扱われ、放っておくと短い待ちが数倍に延びる。
+//! 窓の無い常駐アプリは裏のアプリとして扱われ、間引きの対象になりうる。
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
