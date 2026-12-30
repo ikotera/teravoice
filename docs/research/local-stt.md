@@ -4,7 +4,7 @@
 表記: 【未確認】= 確かめられていない、【推測】= 筆者の推測。出典は URL か、手元のパス（SDK は `/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk`、略して `SDK`）。
 speech.cpp は `https://github.com/nyosegawa/speech.cpp`（v0.20.3、MIT）、Parapper は `https://github.com/Parakeet-Inc/Parapper-ASR`（MIT）。リポジトリ内のパスは `speech.cpp:docs/...` のように書く。
 
-> 追記（2026-12-30、指揮役の測り直し）: 起動の約 25 秒は毎回ではなく、Metal の初回だけだった。2 回目以降は 0.74 秒、CPU では初回から 0.76 秒で使える。このため「押下時の読み込みは不可」という前提は成り立たない。値と条件は [../measurements.md](../measurements.md)。
+> 追記（2026-12-30、指揮役の測り直し）: 起動の約 25 秒は毎回ではなく、Metal の初回の準備だけだった（CPU で動かしても初回は同じ）。2 回目以降は 1 秒前後で使える。このため「押下時の読み込みは不可」という前提は成り立たない。値と条件は [../measurements.md](../measurements.md)。
 
 ## 0. 結論（先に）
 
