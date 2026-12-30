@@ -4,7 +4,7 @@
 use crate::{files, ui};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationActivationPolicy, NSBackingStoreType,
     NSBitmapImageFileType, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSEventMask,
@@ -278,7 +278,8 @@ fn refresh_state() {
         w.model_button.setEnabled(!downloading);
         let allowed = |field: &NSTextField, ok: bool| {
             field.setStringValue(&NSString::from_str(if ok { text::ALLOWED } else { text::NOT_ALLOWED }));
-            field.setTextColor(Some(&if ok { NSColor::labelColor() } else { NSColor::systemRedColor() }));
+            let color = if ok { NSColor::labelColor() } else { NSColor::systemRedColor() };
+            field.setTextColor(Some(&color));
         };
         allowed(&w.mic_state, permissions::microphone() == Access::Granted);
         allowed(&w.accessibility_state, permissions::accessibility());
@@ -562,11 +563,11 @@ pub fn run(check: Option<PathBuf>) {
 
 /// 確認用。画面には出さない。
 fn self_check(directory: &std::path::Path) {
-    let press = |popup: fn(&Window) -> &NSPopUpButton, index: isize| {
+    let press = |popup: fn(&Window) -> &Retained<NSPopUpButton>, index: isize| {
         let (popup, action, target) = with(|w| {
             let popup = popup(w);
             popup.selectItemAtIndex(index);
-            (Retained::from(popup), popup.action(), popup.target())
+            (popup.clone(), popup.action(), popup.target())
         })
         .expect("画面がある");
         // SAFETY: 部品に設定したセレクタと相手。
