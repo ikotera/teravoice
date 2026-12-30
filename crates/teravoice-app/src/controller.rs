@@ -198,7 +198,6 @@ impl Controller {
         self.machine.configure(&config.recording, config.insert.timing);
         self.hotkey = config.hotkey().ok();
         if config.recording.min_level_db != self.config.recording.min_level_db {
-            self.kanaria.shutdown();
             self.kanaria = Arc::new(Kanaria::new(Options {
                 program: files::speech_path(),
                 min_level_db: config.recording.min_level_db,
