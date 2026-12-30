@@ -2,7 +2,7 @@
 
 - 作成日: 2026-12-30
 - 状態: 利用者が実機で音声入力できることを確認した（2026-12-31）。S4〜S7 を実装中
-- 現在の版: v0.4.0（§10）
+- 現在の版: v0.5.0（§10）
 - 参照アプリ: VoiceInk（操作の流れ）、macOS の「システム設定」（設定画面の見た目）
 - 参考実装: terahid・mouse-dict-ocr（自作、MIT OR Apache-2.0。コードを流用する）、speech.cpp（MIT。エンジンとして使う）、Handy（MIT。方式の参考）。VoiceInk は GPL-3.0 なので**コードは写さず**、方式だけを参考にする
 
@@ -15,6 +15,7 @@
 | [docs/steps/S0-S3.md](docs/steps/S0-S3.md) | S0〜S3 の実装の内容、確かめたこと、立ち会いの手順 |
 | [docs/steps/S4.md](docs/steps/S4.md) | S4: macOS 標準の認識 |
 | [docs/steps/S5.md](docs/steps/S5.md) | S5: 設定画面 |
+| [docs/steps/S6.md](docs/steps/S6.md) | S6: クラウドの認識 |
 | [docs/measurements.md](docs/measurements.md) | 計測記録 |
 | [docs/research/local-stt.md](docs/research/local-stt.md) | ローカルの認識エンジン（Kanaria、macOS の Speech framework） |
 | [docs/research/cloud-stt.md](docs/research/cloud-stt.md) | クラウドの API（OpenAI、Gemini、Claude） |
@@ -217,8 +218,8 @@ S0 で確かめる。上ほど設計への影響が大きい。★は利用者�
 | R-001 | VoiceInk と同じような音声入力アプリ | 必須 | 計画済 | 全体 | チャットでの依頼を転記（R-012 まで同じ）。範囲は §2 |
 | R-002 | Kanaria に対応 | 必須 | 完了 | S3 | |
 | R-003 | macOS 標準のローカルモデルに対応 | 必須 | 完了 | S4 | |
-| R-004 | Gemini に対応 | 必須 | 計画済 | S6 | |
-| R-005 | OpenAI に対応 | 必須 | 計画済 | S6 | |
+| R-004 | Gemini に対応 | 必須 | 立ち会い待ち | S6 | 有効な API キーでの確認が残る |
+| R-005 | OpenAI に対応 | 必須 | 立ち会い待ち | S6 | 有効な API キーでの確認が残る |
 | R-006 | Claude に対応 | 必須 | 計画済 | S7 | 音声認識はできないので、整形として対応する（§9.2 Q4） |
 | R-007 | Rust 製で軽量・高速 | 必須 | 計画済 | S0〜S8 | 上限は §11.1 |
 | R-008 | GUI は設定用の最小限。常駐時は GUI のリソースを解放 | 必須 | 完了 | S5 | 設定画面を別プロセスにする |
@@ -254,7 +255,7 @@ teravoice/                    Cargo ワークスペース
 | S0〜S3 | 【完了】コア、macOS の土台、Kanaria、CI。詳細と手順は [docs/steps/S0-S3.md](docs/steps/S0-S3.md) | R-002・R-007・R-009〜R-011 | §6 の★を立ち会いで確認し、§4.3・§4.4 を確定 | 0.2.0 |
 | S4 | 【完了】macOS 標準の認識 | R-003 | 同じ音声で Kanaria と比べる。既定は Q7 | 0.3.0 |
 | S5 | 【完了】設定画面（別プロセス）、許可の案内、ログイン時の起動 | R-008 | 窓を閉じるとプロセスが無くなり、常駐のメモリが開く前と同じ | 0.4.0 |
-| S6 | クラウドの認識: Gemini、OpenAI、失敗時のローカルへの切り替え | R-004・R-005 | 本物の API で 1 回ずつ通す。通信を切って切り替わる | 0.5.0 |
+| S6 | 【実装済み・有効なキーでの確認待ち】クラウドの認識: Gemini、OpenAI、失敗時のローカルへの切り替え | R-004・R-005 | 本物の API で 1 回ずつ通す。通信を切って切り替わる | 0.5.0 |
 | S7 | 整形: Claude、Gemini、OpenAI | R-006 | 失敗時に整形前の文章が入る | 0.6.0 |
 | S8 | 仕上げ: 上限の再計測、VoiceInk からの切り替え | R-001・R-007 | §11.1 を満たす。VoiceInk と、VoiceInk 用の Kanaria の常駐を止めても困らない | 1.0.0 |
 
@@ -318,6 +319,7 @@ teravoice/                    Cargo ワークスペース
 | 0.2.1 | 2026-12-31 | 修正: While Speaking, by Typing で最初の部分しか入らない（R-013） |
 | 0.3.0 | 2026-12-31 | S4: macOS 標準の認識 |
 | 0.4.0 | 2026-12-31 | S5: 設定画面 |
+| 0.5.0 | 2026-12-31 | S6: クラウドの認識（Gemini・OpenAI）と、失敗時の切り替え |
 
 ---
 
@@ -362,6 +364,7 @@ teravoice/                    Cargo ワークスペース
 | 2026-12-31 | GitHub Actions の macOS ランナーは合成のキー入力とアクセシビリティが許可済みで、ショートカット・文字の挿入・クリップボードを自分の窓に対して試験できる | v0.2.1 | 候補 |
 | 2026-12-31 | 性能の回避策は、遅い条件そのものを再現して効くか試す。CPU への切り替えは速い条件でだけ測って採用し、実際の初回では失敗した | S3 | 候補 |
 | 2026-12-31 | 一括認識のモデルでも、先頭から 0.3 秒ごとに認識し直し「2 回一致＋末尾 3 文字は保留」で、書き換えの無いリアルタイム入力にできる | S1 | 候補 |
+| 2026-12-31 | rustls の `ring` の部品は非推奨（耐量子暗号に非対応）。`aws-lc-rs` を使う。アプリは約 3 MB 増えた | S6 | 候補 |
 | 2026-12-31 | cpal の `input_devices()`・`description()` は機器を実際に開くので、許可が無いと応答を待って止まる。一覧は CoreAudio の属性（`dev#`・`stm#`・`lnam`）で作る | S5 | 候補 |
 | 2026-12-31 | SpeechTranscriber は `fastResults` を付けないと、途中結果が話し終わりにまとめて届く。付けると約 1 秒ごと | S4 | 候補 |
 | 2026-12-30 | macOS 26 以降の SpeechAnalyzer は Swift 専用で、objc2 からは旧 API の SFSpeechRecognizer しか呼べない | 調査 | 候補 |

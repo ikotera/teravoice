@@ -7,7 +7,7 @@ default-members = ["crates/teravoice-core", "crates/teravoice-engines", "crates/
 
 [workspace.package]
 # 版の唯一の正本。scripts/bump_version.sh で上げる
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
