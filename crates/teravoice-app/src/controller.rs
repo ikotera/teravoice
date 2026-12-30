@@ -298,9 +298,8 @@ impl Controller {
             running.paster.restore();
             let ms = |d: Option<Duration>| d.map_or(-1, |d| d.as_millis() as i64);
             files::log(&format!(
-                "finished id={id} engine={:?} device={} first_insert_ms={} after_release_ms={} inserts={} chars={} failed={}",
+                "finished id={id} engine={:?} first_insert_ms={} after_release_ms={} inserts={} chars={} failed={}",
                 self.config.engine,
-                self.kanaria.device().unwrap_or("-"),
                 ms(running.first_insert),
                 ms(running.released.map(|r| r.elapsed())),
                 running.inserts,
@@ -309,7 +308,7 @@ impl Controller {
             ));
         }
         if self.play.is_some() {
-            println!("done: {transcript} {error:?} device={:?}", self.kanaria.device());
+            println!("done: {transcript} {error:?}");
         }
         if error.as_deref() == Some(NO_MODEL) {
             prepare();

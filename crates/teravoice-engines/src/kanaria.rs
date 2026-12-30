@@ -1,20 +1,19 @@
 //! Kanaria v1.0。録音の先頭から繰り返し認識し直し、変わらなくなった部分から確定する（PLAN §4.2）。
 //!
-//! Metal（GPU）は速いが、実行ファイルが新しくなった直後の 1 回だけ起動に 10〜30 秒かかる（docs/measurements.md）。
-//! 待たせないよう、すぐに用意できなければ CPU で始め、GPU の準備ができたら乗り換える。
-use crate::worker::{Device, MODEL, Worker, command};
+//! 起動は普段 1 秒ほどだが、このアプリで初めて Metal を使うときだけ、GPU 用の準備に 20〜30 秒かかる
+//! （CPU で動かしても同じ。docs/measurements.md）。アプリの初回起動時に `prepare` で済ませておき、
+//! それでも間に合わなかった分は音声をためて待つ。
+use crate::worker::{MODEL, Worker, command};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use teravoice_core::audio::{RATE, cut_point, is_voiced};
 use teravoice_core::stabilizer::separator;
 use teravoice_core::{Engine, EngineEvent, EngineSession, EventSink, Stabilizer};
 
-/// GPU の用意をこれだけ待ってから CPU を立ち上げる。
-const GPU_PATIENCE: Duration = Duration::from_millis(1500);
-const GPU_TIMEOUT: Duration = Duration::from_secs(180);
-const CPU_TIMEOUT: Duration = Duration::from_secs(20);
+/// 初めて Metal を使うときの準備を含めて待つ時間。
+const START_TIMEOUT: Duration = Duration::from_secs(180);
 /// 認識し直す間隔。
 const INTERVAL: Duration = Duration::from_millis(300);
 
@@ -56,10 +55,8 @@ fn model_path(list: &serde_json::Value) -> Option<PathBuf> {
 
 struct Pool {
     program: PathBuf,
-    gpu: Option<Worker>,
-    cpu: Option<Worker>,
+    worker: Option<Worker>,
     starting: Option<Receiver<Result<Worker, String>>>,
-    gpu_failed: bool,
     last_used: Instant,
 }
 
@@ -67,10 +64,8 @@ impl Kanaria {
     pub fn new(options: Options) -> Self {
         let pool = Pool {
             program: options.program.clone(),
-            gpu: None,
-            cpu: None,
+            worker: None,
             starting: None,
-            gpu_failed: false,
             last_used: Instant::now(),
         };
         Self { options, pool: Arc::new(Mutex::new(pool)), model: Arc::default() }
@@ -80,12 +75,6 @@ impl Kanaria {
     pub fn has_model(&self) -> bool {
         has_model(&self.model, &self.options.program)
     }
-
-    /// 確認用: いま動いている装置。
-    pub fn device(&self) -> Option<&'static str> {
-        let pool = lock(&self.pool);
-        if pool.gpu.is_some() { Some("gpu") } else { pool.cpu.as_ref().map(|_| "cpu") }
-    }
 }
 
 fn lock(pool: &Mutex<Pool>) -> MutexGuard<'_, Pool> {
@@ -93,77 +82,44 @@ fn lock(pool: &Mutex<Pool>) -> MutexGuard<'_, Pool> {
 }
 
 impl Pool {
-    fn start_gpu(&mut self) {
-        if self.gpu.is_none() && self.starting.is_none() && !self.gpu_failed {
+    /// 裏で起動を始める。待たない。
+    fn start(&mut self) {
+        if self.worker.as_mut().is_some_and(|w| !w.alive()) {
+            self.worker = None;
+        }
+        if self.worker.is_none() && self.starting.is_none() {
             let (sender, receiver) = channel();
             let program = self.program.clone();
             std::thread::spawn(move || {
                 // 受け手がいなければ、送れなかった Worker はここで破棄されて終わる
-                let _ = sender.send(Worker::start(&program, Device::Gpu, GPU_TIMEOUT));
+                let _ = sender.send(Worker::start(&program, START_TIMEOUT));
             });
             self.starting = Some(receiver);
         }
     }
 
-    fn check_gpu(&mut self, wait: Duration) {
-        let Some(starting) = &self.starting else { return };
-        let result = if wait.is_zero() {
-            match starting.try_recv() {
-                Ok(result) => result,
-                Err(TryRecvError::Empty) => return,
-                Err(TryRecvError::Disconnected) => Err("the engine did not start".into()),
-            }
-        } else {
-            match starting.recv_timeout(wait) {
-                Ok(result) => result,
-                Err(_) => return,
-            }
-        };
-        self.starting = None;
-        match result {
-            Ok(worker) => {
-                self.gpu = Some(worker);
-                self.cpu = None;
-            }
-            Err(_) => self.gpu_failed = true, // 以後は CPU で動かす（降ろすときに戻す）
-        }
-    }
-
     fn worker(&mut self) -> Result<&mut Worker, String> {
-        if self.gpu.as_mut().is_some_and(|w| !w.alive()) {
-            self.gpu = None;
+        self.start();
+        if let Some(starting) = self.starting.take() {
+            self.worker = Some(starting.recv().unwrap_or_else(|_| Err("the engine did not start".into()))?);
         }
-        if self.cpu.as_mut().is_some_and(|w| !w.alive()) {
-            self.cpu = None;
-        }
-        self.start_gpu();
-        self.check_gpu(if self.cpu.is_some() { Duration::ZERO } else { GPU_PATIENCE });
-        if self.gpu.is_none() && self.cpu.is_none() {
-            self.cpu = Some(Worker::start(&self.program, Device::Cpu, CPU_TIMEOUT)?);
-        }
-        self.gpu.as_mut().or(self.cpu.as_mut()).ok_or_else(|| "the Kanaria engine is not running".into())
+        self.worker.as_mut().ok_or_else(|| "the Kanaria engine is not running".into())
     }
 
     fn recognize(&mut self, samples: &[f32]) -> Result<String, String> {
-        let result = self.worker().and_then(|w| w.recognize(samples));
-        let result = match result {
-            Ok(text) => Ok(text),
-            Err(_) => {
-                // 子プロセスが落ちた・固まった。立ち上げ直して 1 回だけやり直す（音声は手元にある）
-                self.gpu = None;
-                self.cpu = None;
-                self.worker().and_then(|w| w.recognize(samples))
-            }
-        };
+        let mut result = self.worker().and_then(|w| w.recognize(samples));
+        if result.is_err() {
+            // 子プロセスが落ちた・固まった。立ち上げ直して 1 回だけやり直す（音声は手元にある）
+            self.worker = None;
+            result = self.worker().and_then(|w| w.recognize(samples));
+        }
         self.last_used = Instant::now();
         result
     }
 
     fn unload(&mut self) {
-        self.gpu = None;
-        self.cpu = None;
+        self.worker = None;
         self.starting = None;
-        self.gpu_failed = false;
     }
 }
 
@@ -180,7 +136,7 @@ impl Engine for Kanaria {
             // 話し始めるのを待たずに、読み込みだけ先に始める
             let mut guard = lock(&pool);
             guard.last_used = Instant::now();
-            guard.start_gpu();
+            guard.start();
             drop(guard);
             let recognize = |samples: &[f32]| lock(&pool).recognize(samples);
             match listen(&receiver, &sink, min_level_db, recognize) {
@@ -192,7 +148,7 @@ impl Engine for Kanaria {
         Box::new(Session { sender })
     }
 
-    /// モデルを（無ければ）取得し、GPU の初回の準備を済ませて、メモリから降ろす。
+    /// モデルを（無ければ）取得し、Metal の初回の準備を済ませて、メモリから降ろす。
     fn prepare(&self) -> Result<(), String> {
         let output = command(&self.options.program)
             .args(["pull", MODEL])
@@ -202,14 +158,14 @@ impl Engine for Kanaria {
             return Err("the Kanaria model could not be downloaded".into());
         }
         // 準備の間に録音が始まっても待たせないよう、共有の Pool とは別に動かす
-        let mut worker = Worker::start(&self.options.program, Device::Gpu, GPU_TIMEOUT)?;
+        let mut worker = Worker::start(&self.options.program, START_TIMEOUT)?;
         worker.recognize(&vec![0.0; RATE]).map(drop)
     }
 
     fn release_if_idle(&self, idle: Duration) -> bool {
         // 認識の最中なら待たない
         let Ok(mut pool) = self.pool.try_lock() else { return false };
-        let loaded = pool.gpu.is_some() || pool.cpu.is_some() || pool.starting.is_some();
+        let loaded = pool.worker.is_some() || pool.starting.is_some();
         if !loaded || pool.last_used.elapsed() < idle {
             return false;
         }

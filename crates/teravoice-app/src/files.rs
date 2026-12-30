@@ -56,19 +56,20 @@ fn write(path: &PathBuf, text: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// speech.cpp の実行ファイルの目印。入れ替わると、GPU の初回の準備がもう一度要る。
-fn speech_stamp() -> String {
+/// Metal の初回の準備が済んだ条件の目印。speech.cpp か macOS が新しくなったら、もう一度準備する。
+fn stamp() -> String {
     let Ok(meta) = fs::metadata(speech_path()) else { return String::new() };
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-    format!("{} {modified}", meta.len())
+    let system = fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").unwrap_or_default();
+    format!("{} {modified}\n{system}", meta.len())
 }
 
 pub fn is_prepared() -> bool {
-    fs::read_to_string(prepared_path()).is_ok_and(|s| s == speech_stamp())
+    fs::read_to_string(prepared_path()).is_ok_and(|s| s == stamp())
 }
 
 pub fn set_prepared() {
-    let _ = write(&prepared_path(), &speech_stamp());
+    let _ = write(&prepared_path(), &stamp());
 }
 
 /// 1 行追記する。1 MB を超えたら作り直す。失敗しても本体は止めない。

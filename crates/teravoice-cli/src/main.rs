@@ -68,7 +68,7 @@ fn play(engine: &Kanaria, file: &str) -> Result<(), String> {
                 text.push_str(&part);
             }
             EngineEvent::Done => {
-                println!("{:6.2}  done, {:.2} s after the end ({})", at.as_secs_f32(), (at - spoken).as_secs_f32(), engine.device().unwrap_or("-"));
+                println!("{:6.2}  done, {:.2} s after the end", at.as_secs_f32(), (at - spoken).as_secs_f32());
                 println!("        {text}");
                 return Ok(());
             }

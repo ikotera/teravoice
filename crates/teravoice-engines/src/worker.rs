@@ -10,12 +10,6 @@ use std::time::{Duration, Instant};
 pub const MODEL: &str = "kanaria-v1.0";
 const PROTOCOL: u64 = 4;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Device {
-    Gpu,
-    Cpu,
-}
-
 pub struct Worker {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -31,9 +25,9 @@ pub fn command(program: &Path) -> Command {
 
 impl Worker {
     /// 起動し、モデルを読み込んで使えるようになるまで待つ。
-    pub fn start(program: &Path, device: Device, timeout: Duration) -> Result<Self, String> {
+    pub fn start(program: &Path, timeout: Duration) -> Result<Self, String> {
         let mut command = command(program);
-        command.args(["worker", MODEL, "--device", if device == Device::Gpu { "auto" } else { "cpu" }]);
+        command.args(["worker", MODEL]);
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
