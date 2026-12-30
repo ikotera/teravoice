@@ -69,5 +69,31 @@ unsafe extern "C" {
     pub static kCFTypeDictionaryValueCallBacks: u8;
 }
 
+#[repr(C)]
+pub struct AudioPropertyAddress {
+    pub selector: u32,
+    pub scope: u32,
+    pub element: u32,
+}
+
+#[link(name = "CoreAudio", kind = "framework")]
+unsafe extern "C" {
+    pub fn AudioObjectGetPropertyDataSize(
+        object: u32,
+        address: *const AudioPropertyAddress,
+        qualifier_size: u32,
+        qualifier: *const c_void,
+        size: *mut u32,
+    ) -> i32;
+    pub fn AudioObjectGetPropertyData(
+        object: u32,
+        address: *const AudioPropertyAddress,
+        qualifier_size: u32,
+        qualifier: *const c_void,
+        size: *mut u32,
+        data: P,
+    ) -> i32;
+}
+
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
