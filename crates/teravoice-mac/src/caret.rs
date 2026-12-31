@@ -44,16 +44,19 @@ fn attribute(element: &Owned, name: &str) -> Option<Owned> {
 
 /// 後で `text_before` で読めるようにしておく。ブラウザーなどは、頼まれてから内容を出すまでに 2 秒ほどかかる。
 pub fn wake(target: &Target) {
-    if text_before(target.pid, 1).is_some() {
+    let id = target.bundle_id.as_deref().unwrap_or_default();
+    if matches!(text_before(target.pid, 1), Before::Text(_)) || NO_WAKE.iter().any(|prefix| id.starts_with(prefix)) {
         return;
     }
     // Electron のアプリは前者で応じる（ほかのアプリでは何も起きない）。Chromium のブラウザーは、エラーを返しつつ後者で応じる
     set(target.pid, "AXManualAccessibility");
-    let id = target.bundle_id.as_deref().unwrap_or_default();
     if CHROMIUM.iter().any(|prefix| id.starts_with(prefix)) {
         set(target.pid, "AXEnhancedUserInterface");
     }
 }
+
+/// VS Code とその派生は、頼むと画面読み上げ用の表示に変わってしまう。
+const NO_WAKE: [&str; 3] = ["com.microsoft.VSCode", "com.todesktop.", "com.exafunction.windsurf"];
 
 const CHROMIUM: [&str; 7] = [
     "com.google.Chrome",
@@ -76,15 +79,28 @@ fn set(pid: i32, name: &str) {
     }
 }
 
-/// 入力欄のカーソルの前にある `length`（UTF-16 の数）文字。文字を選択しているときは空。
-/// 入力欄の内容を読めないアプリでは None。
-pub fn text_before(pid: i32, length: usize) -> Option<String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Before {
+    /// カーソルの前の文字。文字を選択しているときは空。
+    Text(String),
+    /// 選ばれているのは、文字を入れる欄ではない（一覧・ボタンなど）。
+    NotText,
+    /// 何が選ばれているかを答えないアプリ。
+    Unknown,
+}
+
+/// 入力欄のカーソルの前にある `length`（UTF-16 の数）文字を読む。
+pub fn text_before(pid: i32, length: usize) -> Before {
     // SAFETY: 公開 API。作った参照は Owned が解放する。
-    let app = owned(unsafe { ffi::AXUIElementCreateApplication(pid) })?;
+    let Some(app) = owned(unsafe { ffi::AXUIElementCreateApplication(pid) }) else { return Before::Unknown };
     unsafe { ffi::AXUIElementSetMessagingTimeout(app.0, TIMEOUT) };
-    let field = attribute(&app, "AXFocusedUIElement")?;
+    let Some(field) = attribute(&app, "AXFocusedUIElement") else { return Before::Unknown };
     unsafe { ffi::AXUIElementSetMessagingTimeout(field.0, TIMEOUT) };
-    let selected = attribute(&field, "AXSelectedTextRange")?;
+    read(&field, length).map_or(Before::NotText, Before::Text)
+}
+
+fn read(field: &Owned, length: usize) -> Option<String> {
+    let selected = attribute(field, "AXSelectedTextRange")?;
     let mut caret = Range::default();
     // SAFETY: 種類が違えば false が返り、caret は変わらない。
     if !unsafe { ffi::AXValueGetValue(selected.0, RANGE, (&raw mut caret).cast()) } {

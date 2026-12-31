@@ -118,7 +118,7 @@ fn run(program: &str, arguments: &[&str]) {
 }
 
 /// 前面の入力欄に、話しながら入れて、離してから直す。`read` は結果の読み方。
-fn check(name: &str, bundle_id: &str, browser: bool, read: &dyn Fn(i32) -> String) -> bool {
+fn check(name: &str, bundle_id: &str, page: Option<&str>, read: &dyn Fn(i32) -> String) -> bool {
     println!("== {name}");
     for _ in 0..40 {
         if insert::frontmost().is_some_and(|t| t.bundle_id.as_deref() == Some(bundle_id)) {
@@ -129,12 +129,18 @@ fn check(name: &str, bundle_id: &str, browser: bool, read: &dyn Fn(i32) -> Strin
     let front = insert::frontmost().unwrap();
     println!("  最前面: {front:?}");
     nap(2000);
-    for _ in 0..20 {
-        if !browser || PAGE.lock().unwrap().contains("(ready)") {
-            break;
+    if let Some(url) = page {
+        for i in 0..40 {
+            if PAGE.lock().unwrap().contains("(ready)") {
+                break;
+            }
+            if i % 10 == 9 {
+                run("open", &["-b", bundle_id, url]); // 初めての起動ではページが開かないことがある
+                nap(3000);
+            }
+            click();
+            nap(1000);
         }
-        click();
-        nap(1000);
     }
     nap(1000);
     press();
@@ -190,27 +196,39 @@ fn main() {
         };
         std::fs::write("/tmp/revise.txt", "").unwrap();
         run("open", &["-a", "TextEdit", "/tmp/revise.txt"]);
-        note("TextEdit", check("TextEdit", "com.apple.TextEdit", false, &|pid| caret::text_before(pid, 200).unwrap_or_default()));
+        note("TextEdit", check("TextEdit", "com.apple.TextEdit", None, &|pid| {
+            match caret::text_before(pid, 200) {
+                caret::Before::Text(text) => text,
+                other => format!("{other:?}"),
+            }
+        }));
 
         let url = serve();
-        let page = |_| PAGE.lock().unwrap().clone();
+        let content = |_| PAGE.lock().unwrap().clone();
         run("open", &["-a", "Safari", &url]);
-        note("Safari", check("Safari", "com.apple.Safari", true, &page));
+        note("Safari", check("Safari", "com.apple.Safari", Some(&url), &content));
         PAGE.lock().unwrap().clear();
         run("open", &["-na", "Google Chrome", "--args", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/tmp/chrome", &url]);
-        note("Chrome", check("Chrome", "com.google.Chrome", true, &page));
+        note("Chrome", check("Chrome", "com.google.Chrome", Some(&url), &content));
 
         let script = "#!/bin/zsh\nexport LANG=en_US.UTF-8\nsetopt combining_chars\nx=''\nvared -p '> ' x\nprint -r -- $x > /tmp/terminal.txt\nsleep 60\n";
         std::fs::write("/tmp/revise.command", script).unwrap();
         run("chmod", &["+x", "/tmp/revise.command"]);
         nap(300);
         run("open", &["-a", "Terminal", "/tmp/revise.command"]);
-        note("Terminal", check("Terminal", "com.apple.Terminal", false, &|_| {
+        note("Terminal", check("Terminal", "com.apple.Terminal", None, &|_| {
             physical(36, true, 0);
             physical(36, false, 0);
             nap(1000);
             std::fs::read_to_string("/tmp/terminal.txt").unwrap_or_default().trim().into()
         }));
+        // 入力欄の無い所では、キーを送らない
+        run("open", &["-a", "Finder", "/tmp"]);
+        nap(4000);
+        let finder = insert::frontmost().unwrap();
+        let outcome = revise(finder.pid, "あ", "い", |_| (), || true);
+        println!("== {finder:?}\n  {:?} {outcome:?}", caret::text_before(finder.pid, 1));
+        note("Finder", outcome == Outcome::Mismatch);
         println!("失敗: {failed:?}");
         std::process::exit(i32::from(!failed.is_empty()));
     });

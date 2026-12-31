@@ -1,7 +1,7 @@
 //! 入れた文章を、整えた文章に直す。違う所だけを後ろから順に直すので、直っていく様子が見える。
 //!
 //! 利用者の文章を消さないため、カーソルが入れた文章の末尾にあると言えるときだけ始め、利用者が何かしたら止める。
-use crate::caret;
+use crate::caret::{self, Before};
 use crate::insert::Editor;
 use std::time::Duration;
 use teravoice_core::revise::{Step, plan};
@@ -17,7 +17,7 @@ pub enum Outcome {
     Done { checked: bool },
     /// 利用者がキーを打った・クリックした。途中まで直っていることがある。
     Touched,
-    /// カーソルの前の文字が、入れた文章と違う。何もしていない。
+    /// カーソルの前の文字が、入れた文章と違う。または、選ばれているのが入力欄ではない。何もしていない。
     Mismatch,
 }
 
@@ -72,17 +72,16 @@ pub fn revise(
     Outcome::Done { checked }
 }
 
-/// カーソルの前が `text` か。違えば None、読めないアプリでは Some(false)。
+/// カーソルの前が `text` か。違えば None、何が選ばれているかを答えないアプリでは Some(false)。
 fn matches(pid: i32, text: &str) -> Option<bool> {
     let length = text.encode_utf16().count();
-    let mut readable = false;
+    let mut unknown = false;
     for _ in 0..5 {
-        let before = caret::text_before(pid, length);
-        if before.as_deref() == Some(text) {
-            return Some(true);
+        match caret::text_before(pid, length) {
+            Before::Text(before) if before == text => return Some(true),
+            before => unknown = before == Before::Unknown,
         }
-        readable = before.is_some();
         std::thread::sleep(Duration::from_millis(80)); // まだ入り終わっていない・読めるようになっていないことがある
     }
-    if readable { None } else { Some(false) }
+    unknown.then_some(false)
 }
