@@ -4,6 +4,7 @@ pub mod config;
 pub mod engine;
 pub mod fallback;
 pub mod hotkey;
+pub mod revise;
 pub mod session;
 pub mod stabilizer;
 pub mod text;

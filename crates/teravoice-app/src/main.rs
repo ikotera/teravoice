@@ -5,6 +5,7 @@ mod files;
 mod settings;
 mod settings_window;
 mod ui;
+mod writer;
 
 use std::path::PathBuf;
 use std::sync::mpsc::channel;

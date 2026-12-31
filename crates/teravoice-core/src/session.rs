@@ -17,6 +17,8 @@ pub enum Action {
     /// マイクを閉じ、何も入れずに捨てる。
     Cancel(SessionId),
     Insert(SessionId, String),
+    /// 入れた文章 `from` を `to` に直す。
+    Revise { id: SessionId, from: String, to: String },
     /// 全部終わった。文字は「直前の結果」として取っておく。
     Finished { id: SessionId, transcript: String, error: Option<String> },
 }
@@ -35,7 +37,9 @@ struct Session {
     transcript: String,
     /// まだ入れていない文字（前の録音の終わりか、離すのを待っている）。
     waiting: String,
-    blocked: bool,
+    /// もう入れた文字。
+    inserted: String,
+    revised: Option<String>,
     ended: Option<Option<String>>,
 }
 
@@ -82,7 +86,8 @@ impl Machine {
             recording: true,
             transcript: String::new(),
             waiting: String::new(),
-            blocked: false,
+            inserted: String::new(),
+            revised: None,
             ended: None,
         });
         vec![Action::Start(id)]
@@ -121,6 +126,10 @@ impl Machine {
                 session.transcript.push_str(&text);
                 session.waiting.push_str(&text);
             }
+            EngineEvent::Revise(text) => {
+                session.transcript.clone_from(&text);
+                session.revised = Some(text);
+            }
             EngineEvent::Notice(_) => {}
             EngineEvent::Done => session.ended = Some(None),
             EngineEvent::Failed(reason) => session.ended = Some(Some(reason)),
@@ -128,21 +137,27 @@ impl Machine {
         self.advance()
     }
 
-    /// 文字を入れられなかった（別のアプリに移った、パスワード欄など）。この録音ではもう入れない。
-    pub fn block(&mut self, id: SessionId) {
-        if let Some(session) = self.sessions.iter_mut().find(|s| s.id == id) {
-            session.blocked = true;
-        }
-    }
-
     fn advance(&mut self) -> Vec<Action> {
         let mut actions = Vec::new();
         while let Some(session) = self.sessions.front_mut() {
             let over = session.ended.is_some() && !session.recording;
+            // まだ何も入れていなければ、初めから整えた文章を入れる
+            if session.inserted.is_empty()
+                && let Some(text) = session.revised.take()
+            {
+                session.waiting = text;
+            }
             if over || self.timing == InsertTiming::WhileSpeaking {
                 let text = std::mem::take(&mut session.waiting);
-                if !text.is_empty() && !session.blocked {
+                if !text.is_empty() {
+                    session.inserted.push_str(&text);
                     actions.push(Action::Insert(session.id, text));
+                }
+                if let Some(to) = session.revised.take()
+                    && to != session.inserted
+                {
+                    let from = std::mem::replace(&mut session.inserted, to.clone());
+                    actions.push(Action::Revise { id: session.id, from, to });
                 }
             }
             if !over {
@@ -163,7 +178,7 @@ impl Machine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use EngineEvent::{Append, Done, Failed};
+    use EngineEvent::{Append, Done, Failed, Revise};
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
@@ -232,14 +247,39 @@ mod tests {
     }
 
     #[test]
-    fn blocked_text_is_kept_for_copying() {
+    fn polished_text_corrects_what_was_inserted() {
         let mut m = machine(InsertTiming::WhileSpeaking);
         m.press(ms(0));
-        m.engine(1, Append("一".into()));
-        m.block(1);
-        assert_eq!(m.engine(1, Append("二".into())), []);
+        assert_eq!(m.engine(1, Append("えーと今日は".into())), [Action::Insert(1, "えーと今日は".into())]);
         m.release(ms(1000));
-        assert_eq!(m.engine(1, Done), [finished(1, "一二", None)]);
+        assert_eq!(m.engine(1, Append("晴れ".into())), [Action::Insert(1, "晴れ".into())]);
+        let (from, to) = ("えーと今日は晴れ".to_string(), "今日は晴れ。".to_string());
+        assert_eq!(m.engine(1, Revise(to.clone())), [Action::Revise { id: 1, from, to }]);
+        assert_eq!(m.engine(1, Done), [finished(1, "今日は晴れ。", None)]);
+    }
+
+    #[test]
+    fn polished_text_is_inserted_as_it_is_when_nothing_was_inserted_yet() {
+        let mut m = machine(InsertTiming::OnRelease);
+        m.press(ms(0));
+        m.engine(1, Append("えーと一".into()));
+        m.release(ms(1000));
+        assert_eq!(m.engine(1, Revise("一。".into())), []);
+        assert_eq!(m.engine(1, Done), [Action::Insert(1, "一。".into()), finished(1, "一。", None)]);
+
+        // 前の録音の仕上げを待っている間に、整えた文章まで届いた
+        let mut m = machine(InsertTiming::WhileSpeaking);
+        m.press(ms(0));
+        m.release(ms(1000));
+        m.press(ms(1100));
+        m.release(ms(2000));
+        for event in [Append("えーと二".into()), Revise("二。".into()), Done] {
+            assert_eq!(m.engine(2, event), []);
+        }
+        assert_eq!(
+            m.engine(1, Done),
+            [finished(1, "", None), Action::Insert(2, "二。".into()), finished(2, "二。", None)]
+        );
     }
 
     #[test]

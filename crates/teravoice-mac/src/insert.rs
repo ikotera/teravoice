@@ -1,7 +1,7 @@
 //! カーソルの位置に文字を入れる。
 //!
-//! 利用者はショートカットの cmd を押したままなので、送るイベントの修飾キーは毎回明示する。
-//! 削除のキーは送らない（cmd+delete と解釈されて、利用者の文章が消えるおそれがある。PLAN §4.3）。
+//! 利用者はショートカットの修飾キーを押したままのことがあるので、送るイベントの修飾キーは毎回明示する。
+//! 削除のキーは、整形の結果に直すとき（`Editor`）だけ使う（PLAN §4.5）。
 use crate::ffi::{self, P};
 use crate::on_main;
 use objc2::rc::Retained;
@@ -17,6 +17,11 @@ const TAP: u32 = 2;
 const FLAG_COMMAND: u64 = 1 << 20;
 const KEY_SPACE: u16 = 49;
 const KEY_V: u16 = 9;
+const KEY_DELETE: u16 = 51;
+const KEY_LEFT: u16 = 123;
+const KEY_RIGHT: u16 = 124;
+/// 実際の矢印キーに付いている印（kCGEventFlagMaskNumericPad・SecondaryFn）。
+const FLAG_ARROW: u64 = 1 << 21 | 1 << 23;
 /// 1 つのイベントに載せる UTF-16 の長さ。これを超えると切り捨てるアプリがある。
 const CHUNK: usize = 20;
 
@@ -102,6 +107,32 @@ fn chunks(text: &str) -> Vec<Vec<u16>> {
     chunks
 }
 
+/// 入れた文章の一部を直すためのキー操作。
+pub struct Editor(Source);
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self(Source::new())
+    }
+}
+
+impl Editor {
+    fn press(&self, key: u16, flags: u64) {
+        self.0.key(key, true, flags, &[]);
+        self.0.key(key, false, flags, &[]);
+    }
+    pub fn left(&self) {
+        self.press(KEY_LEFT, FLAG_ARROW);
+    }
+    pub fn right(&self) {
+        self.press(KEY_RIGHT, FLAG_ARROW);
+    }
+    /// カーソルの前の 1 文字を消す。
+    pub fn delete(&self) {
+        self.press(KEY_DELETE, 0);
+    }
+}
+
 type Saved = Vec<Vec<(String, Vec<u8>)>>;
 
 /// クリップボードを使って貼り付ける。1 回の録音の間に使い回し、終わったら元の内容に戻す。
@@ -127,6 +158,11 @@ impl Paster {
         source.key(KEY_V, true, FLAG_COMMAND, &[]);
         source.key(KEY_V, false, FLAG_COMMAND, &[]);
         self.last = Some(Instant::now());
+    }
+
+    /// 最後の貼り付けをアプリが済ませるまで待つ。続けてカーソルを動かすときに使う。
+    pub fn wait(&self) {
+        self.settle(Duration::from_millis(150));
     }
 
     /// 元の内容に戻す。その間に利用者が何かをコピーしていたら触らない。

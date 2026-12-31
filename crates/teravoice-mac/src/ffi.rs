@@ -44,6 +44,7 @@ unsafe extern "C" {
     pub fn CGEventSourceCreate(state: i32) -> P;
     pub fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
     pub fn CGEventSourceFlagsState(state: i32) -> u64;
+    pub fn CGEventSourceCounterForEventType(state: i32, event_type: u32) -> u32;
 }
 
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -51,6 +52,17 @@ unsafe extern "C" {
     pub fn AXIsProcessTrusted() -> bool;
     pub fn AXIsProcessTrustedWithOptions(options: P) -> bool;
     pub static kAXTrustedCheckOptionPrompt: P;
+    pub fn AXUIElementCreateApplication(pid: i32) -> P;
+    pub fn AXUIElementSetMessagingTimeout(element: P, seconds: f32) -> i32;
+    pub fn AXUIElementCopyAttributeValue(element: P, attribute: *const c_void, value: *mut P) -> i32;
+    pub fn AXUIElementCopyParameterizedAttributeValue(
+        element: P,
+        attribute: *const c_void,
+        parameter: P,
+        value: *mut P,
+    ) -> i32;
+    pub fn AXValueCreate(kind: u32, value: *const c_void) -> P;
+    pub fn AXValueGetValue(value: P, kind: u32, out: *mut c_void) -> bool;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]

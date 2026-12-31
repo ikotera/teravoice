@@ -2,13 +2,16 @@
 #![allow(unsafe_code)]
 
 pub mod activity;
+pub mod caret;
 mod ffi;
 pub mod hotkey;
 pub mod insert;
 pub mod login;
 pub mod mic;
 pub mod permissions;
+pub mod revise;
 pub mod secrets;
+pub mod touch;
 
 /// メインスレッドで実行して結果を待つ。AppKit の状態を他のスレッドから読むときに使う。
 /// メインスレッドから呼ぶと固まるので呼ばないこと。

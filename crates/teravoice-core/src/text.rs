@@ -31,6 +31,8 @@ pub const NEEDS_MICROPHONE: &str = "Microphone access is needed";
 pub const NEEDS_ACCESSIBILITY: &str = "Accessibility access is needed to insert text";
 pub const APP_CHANGED: &str = "Stopped: the active app changed. Use Copy Last Transcript";
 pub const SECURE_INPUT: &str = "Stopped: a password field is active";
+pub const REVISE_TOUCHED: &str = "Polishing stopped: you typed or clicked. Use Copy Last Transcript";
+pub const REVISE_MISMATCH: &str = "Not polished: the text at the cursor is different. Use Copy Last Transcript";
 pub const NO_SPEECH: &str = "No speech was heard";
 
 pub fn ready(hotkey: &str) -> String {
@@ -84,7 +86,7 @@ pub fn minutes(n: u64) -> String {
 }
 
 pub const POLISH_LABEL: &str = "Polish text:";
-pub const POLISH_HINT: &str = "Fixes mistakes and removes fillers. The text is then inserted all at once, after you release the shortcut.";
+pub const POLISH_HINT: &str = "The recognized text appears first. After you release the shortcut, mistakes and fillers are corrected in place. With After Release, only the corrected text is inserted.";
 pub const KEY_SAVE: &str = "Save";
 pub const KEY_HINT: &str = "Keys are kept in your login keychain. To remove one, save an empty field.";
 pub const KEY_CHECKING: &str = "Checking…";

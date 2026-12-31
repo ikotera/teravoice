@@ -1,6 +1,7 @@
 //! 録音の進行。状態の判断は `teravoice_core::Machine` に任せ、ここでは OS とエンジンを動かす。
-//! 1 つのスレッドで順に処理するので、文字が入る順番が入れ替わらない。
+//! 文字を入れる・直すのは `writer` に頼む（時間がかかっても、次の録音の開始を遅らせないため）。
 use crate::capture::{self, Capture, Stats};
+use crate::writer::{self, Job};
 use crate::{files, settings, ui};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -11,8 +12,9 @@ use teravoice_core::session::SessionId;
 use teravoice_core::{Action, Config, Engine, EngineEvent, EngineKind, Fallback, Hotkey, InsertMethod, InsertTiming, Machine, Phase, PolishWith, text};
 use teravoice_engines::{Apple, Cloud, Kanaria, NO_MODEL, Options, Polish, Service, TestText};
 use teravoice_mac::activity::Activity;
-use teravoice_mac::insert::{self, Paster, Target};
+use teravoice_mac::insert;
 use teravoice_mac::permissions::{self, Access};
+use teravoice_mac::touch::Touch;
 use teravoice_mac::{hotkey, secrets};
 
 pub enum Message {
@@ -40,7 +42,7 @@ pub fn status() -> MutexGuard<'static, Status> {
     STATUS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn update(change: impl FnOnce(&mut Status)) {
+pub fn update(change: impl FnOnce(&mut Status)) {
     change(&mut status());
     dispatch2::DispatchQueue::main().exec_async(ui::refresh);
 }
@@ -49,11 +51,6 @@ struct Running {
     capture: Capture,
     pressed: Instant,
     released: Option<Instant>,
-    target: Option<Target>,
-    paster: Paster,
-    first_insert: Option<Duration>,
-    inserts: u32,
-    _activity: Activity,
 }
 
 struct Controller {
@@ -62,6 +59,8 @@ struct Controller {
     machine: Machine,
     kanaria: Arc<Kanaria>,
     running: HashMap<SessionId, Running>,
+    writer: Sender<Job>,
+    touch: Arc<Touch>,
     play: Option<PathBuf>,
     sender: Sender<Message>,
     origin: Instant,
@@ -72,6 +71,8 @@ struct Controller {
 }
 
 pub fn start(config: Config, play: Option<PathBuf>, sender: Sender<Message>, receiver: Receiver<Message>) {
+    let touch = Arc::new(Touch::default());
+    touch.released();
     let controller = Controller {
         hotkey: config.hotkey().ok(),
         machine: Machine::new(&config.recording, config.insert.timing),
@@ -81,6 +82,8 @@ pub fn start(config: Config, play: Option<PathBuf>, sender: Sender<Message>, rec
         })),
         config,
         running: HashMap::new(),
+        writer: writer::start(Arc::clone(&touch), play.is_some()),
+        touch,
         play,
         sender,
         origin: Instant::now(),
@@ -144,6 +147,7 @@ impl Controller {
             match message {
                 Ok(Message::Key(true)) => {
                     self.seen_held = false;
+                    self.touch.pressed();
                     let actions = self.machine.press(self.origin.elapsed());
                     self.perform(actions);
                 }
@@ -165,9 +169,8 @@ impl Controller {
                 Ok(Message::Configure(config)) => self.configure(config),
                 Ok(Message::Quit(done)) => {
                     self.running.values().for_each(|r| r.capture.cancel());
-                    self.running.values_mut().for_each(|r| r.paster.restore());
                     self.kanaria.shutdown();
-                    let _ = done.send(());
+                    let _ = self.writer.send(Job::Quit(done));
                     return;
                 }
                 Err(RecvTimeoutError::Timeout) if recording => self.watch(),
@@ -184,6 +187,7 @@ impl Controller {
     }
 
     fn release(&mut self) {
+        self.touch.released();
         if let Some(running) = self.running.values_mut().filter(|r| r.released.is_none()).max_by_key(|r| r.pressed) {
             running.released = Some(Instant::now());
         }
@@ -229,9 +233,17 @@ impl Controller {
                     if let Some(running) = self.running.remove(&id) {
                         running.capture.cancel();
                     }
+                    self.write(Job::Cancel(id));
                 }
-                Action::Insert(id, text) => self.insert(id, &text),
-                Action::Finished { id, transcript, error } => self.finished(id, transcript, error),
+                Action::Insert(id, text) => self.write(Job::Insert(id, text)),
+                Action::Revise { id, from, to } => self.write(Job::Revise { id, from, to }),
+                Action::Finished { id, transcript, error } => {
+                    if error.as_deref() == Some(NO_MODEL) {
+                        prepare();
+                    }
+                    let released = self.running.remove(&id).and_then(|r| r.released);
+                    self.write(Job::End { id, released, transcript, error });
+                }
             }
         }
         let phase = self.machine.phase();
@@ -275,12 +287,21 @@ impl Controller {
             None => engine.begin(sink),
         };
         let activity = Activity::begin();
-        let capture = capture::start(id, pressed, self.play.clone(), self.config.recording.microphone.clone(), session, self.sender.clone());
+        let microphone = self.config.recording.microphone.clone();
+        let capture = capture::start(id, pressed, self.play.clone(), microphone, session, self.sender.clone());
+        self.running.insert(id, Running { capture, pressed, released: None });
         let target = if self.play.is_some() { None } else { insert::frontmost() };
-        self.running.insert(
-            id,
-            Running { capture, pressed, released: None, target, paster: Paster::default(), first_insert: None, inserts: 0, _activity: activity },
-        );
+        let method = match self.config.insert.timing {
+            InsertTiming::OnRelease => InsertMethod::Paste,
+            InsertTiming::WhileSpeaking => self.config.method_for(target.as_ref().and_then(|t| t.bundle_id.as_deref())),
+        };
+        let engine = format!("{:?}", self.config.engine);
+        let touches = self.touch.count();
+        self.write(Job::Begin(id, writer::Start { pressed, target, method, engine, touches, activity }));
+    }
+
+    fn write(&self, job: Job) {
+        let _ = self.writer.send(job); // 受け手は終了するまでいる
     }
 
     fn apple(&self) -> Apple {
@@ -297,71 +318,6 @@ impl Controller {
             endpoint: None,
         };
         Fallback { primary: Box::new(primary), local: Arc::new(self.apple()), local_name: text::ENGINE_APPLE }
-    }
-
-    fn insert(&mut self, id: SessionId, text: &str) {
-        let Some(running) = self.running.get_mut(&id) else { return };
-        running.first_insert.get_or_insert_with(|| running.pressed.elapsed());
-        running.inserts += 1;
-        if self.play.is_some() {
-            println!("{:6.2}  {text}", running.pressed.elapsed().as_secs_f32());
-            return;
-        }
-        let blocked = if !permissions::accessibility() {
-            Some(text::NEEDS_ACCESSIBILITY)
-        } else if insert::is_secure_input() {
-            Some(text::SECURE_INPUT)
-        } else if running.target.is_none() || insert::frontmost() != running.target {
-            Some(text::APP_CHANGED)
-        } else {
-            None
-        };
-        if let Some(reason) = blocked {
-            self.machine.block(id);
-            update(|s| s.note = Some(reason.into()));
-            return;
-        }
-        let bundle_id = running.target.as_ref().and_then(|t| t.bundle_id.as_deref());
-        let method = match self.config.insert.timing {
-            InsertTiming::OnRelease => InsertMethod::Paste,
-            InsertTiming::WhileSpeaking => self.config.method_for(bundle_id),
-        };
-        match method {
-            InsertMethod::Type => insert::type_text(text),
-            InsertMethod::Paste => running.paster.paste(text),
-        }
-    }
-
-    fn finished(&mut self, id: SessionId, transcript: String, error: Option<String>) {
-        if let Some(mut running) = self.running.remove(&id) {
-            running.paster.restore();
-            let ms = |d: Option<Duration>| d.map_or(-1, |d| d.as_millis() as i64);
-            files::log(&format!(
-                "finished id={id} engine={:?} first_insert_ms={} after_release_ms={} inserts={} chars={} failed={}",
-                self.config.engine,
-                ms(running.first_insert),
-                ms(running.released.map(|r| r.elapsed())),
-                running.inserts,
-                transcript.chars().count(),
-                error.is_some(),
-            ));
-        }
-        if self.play.is_some() {
-            println!("done: {transcript} {error:?}");
-        }
-        if error.as_deref() == Some(NO_MODEL) {
-            prepare();
-        }
-        update(|s| {
-            if let Some(error) = error {
-                s.note = Some(error);
-            } else if transcript.is_empty() {
-                s.note = Some(text::NO_SPEECH.into());
-            }
-            if !transcript.is_empty() {
-                s.last = transcript;
-            }
-        });
     }
 
     /// 確認用: 音声ファイルの長さだけ押したことにする。
