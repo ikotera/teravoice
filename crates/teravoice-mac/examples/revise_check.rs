@@ -112,7 +112,9 @@ fn serve() -> String {
 
 fn run(program: &str, arguments: &[&str]) {
     println!("{program} {arguments:?}");
-    let _ = Command::new(program).args(arguments).spawn().unwrap(); // 起動を待たない
+    let mut command = Command::new(program);
+    command.args(arguments);
+    std::thread::spawn(move || command.status()); // 起動を待たない
 }
 
 /// 前面の入力欄に、話しながら入れて、離してから直す。`read` は結果の読み方。
