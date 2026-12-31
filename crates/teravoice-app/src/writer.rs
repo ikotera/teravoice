@@ -32,7 +32,8 @@ pub struct Start {
     pub engine: String,
     /// 押した時の `Touch::count`。
     pub touches: u32,
-    pub activity: Activity,
+    /// 終わるまで、macOS に間引かれないようにする。
+    pub _activity: Activity,
 }
 
 struct Session {

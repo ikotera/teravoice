@@ -297,7 +297,7 @@ impl Controller {
         };
         let engine = format!("{:?}", self.config.engine);
         let touches = self.touch.count();
-        self.write(Job::Begin(id, writer::Start { pressed, target, method, engine, touches, activity }));
+        self.write(Job::Begin(id, writer::Start { pressed, target, method, engine, touches, _activity: activity }));
     }
 
     fn write(&self, job: Job) {
