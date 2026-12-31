@@ -1279,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1293,7 +1293,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "hound",
  "teravoice-core",
@@ -1302,7 +1302,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
  "toml",
@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-engines"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "rustls",
@@ -1323,7 +1323,7 @@ dependencies = [
 
 [[package]]
 name = "teravoice-mac"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "block2",
  "cpal",
