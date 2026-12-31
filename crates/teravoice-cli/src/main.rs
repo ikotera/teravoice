@@ -87,6 +87,7 @@ fn play(engine: &dyn Engine, file: &str) -> Result<(), String> {
                 println!("        {text}");
                 return Ok(());
             }
+            EngineEvent::Revise(revised) => text = revised,
             EngineEvent::Failed(reason) => return Err(reason),
         }
     }
