@@ -152,7 +152,10 @@ impl Controller {
                     self.perform(actions);
                 }
                 Ok(Message::Key(false)) => self.release(),
-                Ok(Message::Engine(_, EngineEvent::Notice(text))) => update(|s| s.note = Some(text)),
+                Ok(Message::Engine(id, EngineEvent::Notice(text))) => {
+                    files::log(&format!("notice id={id} {text}")); // 失敗の理由だけで、話した内容は入らない
+                    update(|s| s.note = Some(text));
+                }
                 Ok(Message::Engine(id, event)) => {
                     if let (EngineEvent::Failed(_), Some(running)) = (&event, self.running.get(&id)) {
                         running.capture.cancel(); // 認識できないなら、離すのを待たずにマイクを閉じる

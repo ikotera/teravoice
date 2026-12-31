@@ -2,12 +2,16 @@
 //! 全文を `Revise` で渡す。送るのは文字だけ。失敗したら（時間切れ・拒否・おかしな答え）、認識したままにする。
 use crate::http::{Service, agent, answer, with_headers};
 use serde_json::{Value, json};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use teravoice_core::stabilizer::separator;
 use teravoice_core::{Engine, EngineEvent, EngineSession, EventSink};
 
 const TIMEOUT: Duration = Duration::from_secs(8);
+/// 同じ依頼でも答えまでの時間が 1〜8 秒とばらつくので、これだけ待って答えが無ければもう 1 回送り、先に届いた方を使う
+/// （docs/measurements.md §7）。
+const AGAIN: [Duration; 2] = [Duration::from_millis(1500), Duration::from_millis(3500)];
 const MAX_TOKENS: u32 = 8_000;
 
 const INSTRUCTIONS: &str = "You clean up text that was dictated by voice and recognized by a speech recognizer. \
@@ -41,12 +45,13 @@ impl Engine for Polish {
             }
             let text = std::mem::take(&mut *heard);
             let (sink, key, endpoint) = (Arc::clone(&sink), Arc::clone(&key), endpoint.clone());
+            let heard = text.clone();
             // 認識のスレッド（マイクを閉じる役も兼ねる）を待たせない
             std::thread::spawn(move || {
                 if !text.trim().is_empty() {
                     let result = key()
                         .ok_or_else(|| format!("No API key for {}", service.name()))
-                        .and_then(|key| request(service, &key, &text, endpoint.as_deref()));
+                        .and_then(|key| first_answer(move || request(service, &key, &heard, endpoint.as_deref())));
                     sink(match result {
                         Ok(polished) => EngineEvent::Revise(polished),
                         Err(reason) => EngineEvent::Notice(format!("{reason}. The text was not polished")),
@@ -55,6 +60,41 @@ impl Engine for Polish {
                 sink(EngineEvent::Done);
             });
         }))
+    }
+}
+
+/// 答えが遅ければ依頼を重ねて送り、最初に成功したものを返す。すべて失敗したら最後の理由を返す。
+fn first_answer(request: impl Fn() -> Result<String, String> + Send + Sync + 'static) -> Result<String, String> {
+    let request = Arc::new(request);
+    let started = Instant::now();
+    let (sender, answers) = channel();
+    let send = || {
+        let (request, sender) = (Arc::clone(&request), sender.clone());
+        std::thread::spawn(move || {
+            let _ = sender.send(request()); // もう決まっていれば、受け手はいない
+        });
+    };
+    send();
+    let mut waiting = 1;
+    let mut again = AGAIN.iter();
+    let mut next = again.next();
+    loop {
+        let limit = next.map_or(TIMEOUT, |at| *at);
+        match answers.recv_timeout(limit.saturating_sub(started.elapsed())) {
+            Ok(Ok(text)) => return Ok(text),
+            Ok(Err(reason)) => {
+                waiting -= 1;
+                if waiting == 0 {
+                    return Err(reason);
+                }
+            }
+            Err(_) if next.is_some() => {
+                send();
+                waiting += 1;
+                next = again.next();
+            }
+            Err(_) => return Err("The polished text did not arrive in time".into()),
+        }
     }
 }
 
@@ -140,7 +180,6 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
-    use std::sync::mpsc::channel;
 
     struct Fake(Vec<EngineEvent>);
     struct FakeSession(Vec<EngineEvent>, EventSink);
@@ -254,6 +293,32 @@ mod tests {
         let essay = "明日の天気は地域によって異なります。".repeat(5);
         let (url, _server) = serve(200, json!({"stop_reason": "end_turn", "content": [{"type": "text", "text": essay}]}));
         assert_eq!(run(Service::Claude, Some("k"), &url, heard()), raw("Claude changed the text too much"));
+    }
+
+    #[test]
+    fn a_slow_answer_is_asked_for_again() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let calls = Arc::new(AtomicU32::new(0));
+        let count = Arc::clone(&calls);
+        let started = Instant::now();
+        let answer = first_answer(move || match count.fetch_add(1, Ordering::SeqCst) {
+            0 => {
+                std::thread::sleep(Duration::from_secs(6));
+                Ok("遅い".into())
+            }
+            _ => Ok("速い".into()),
+        });
+        assert_eq!((answer.as_deref(), calls.load(Ordering::SeqCst)), (Ok("速い"), 2));
+        assert!(started.elapsed() < Duration::from_secs(4));
+
+        // 断られたら、もう 1 回は送らない
+        let calls = Arc::new(AtomicU32::new(0));
+        let count = Arc::clone(&calls);
+        let answer = first_answer(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            Err("no".into())
+        });
+        assert_eq!((answer, calls.load(Ordering::SeqCst)), (Err("no".into()), 1));
     }
 
     #[test]
