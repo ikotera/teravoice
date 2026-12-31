@@ -1,6 +1,6 @@
 # teravoice
 
-Push-to-talk voice input for macOS, in Rust. Hold ⌘⌫, speak, and the text appears at the cursor. Work in progress.
+Push-to-talk voice input for macOS, in Rust. Hold ⌘⌫, speak, and the text appears at the cursor.
 
 - Engines on the Mac: [Kanaria v1.0](https://huggingface.co/Parakeet-Inc/kanaria) (Japanese), through
   [speech.cpp](https://github.com/nyosegawa/speech.cpp), and macOS speech recognition. The Kanaria model (282 MB) is

@@ -20,6 +20,8 @@ use tungstenite::{HandshakeError, Message as Frame, WebSocket};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(8);
+/// 話し終わってから答えを待つ上限。普段は 0.5 秒前後、遅くても 4 秒で届いていた。過ぎたら手元で認識し直す。
+const FINISH_TIMEOUT: Duration = Duration::from_secs(5);
 /// 受信を待つ時間。この間隔で音声も送る。
 const POLL: Duration = Duration::from_millis(30);
 /// まとめて送る音声の長さ（0.1 秒）。
@@ -355,7 +357,7 @@ fn follow(
             let _ = socket.web.close(None);
             return Ok(true);
         }
-        if ready_by.is_some_and(|at| now >= at) || finished.is_some_and(|at| now >= at + ANSWER_TIMEOUT) {
+        if ready_by.is_some_and(|at| now >= at) || finished.is_some_and(|at| now >= at + FINISH_TIMEOUT) {
             return Err(late());
         }
     }
