@@ -75,12 +75,14 @@ pub fn revise(
 /// カーソルの前が `text` か。違えば None、読めないアプリでは Some(false)。
 fn matches(pid: i32, text: &str) -> Option<bool> {
     let length = text.encode_utf16().count();
+    let mut readable = false;
     for _ in 0..5 {
-        match caret::text_before(pid, length) {
-            None => return Some(false),
-            Some(before) if before == text => return Some(true),
-            Some(_) => std::thread::sleep(Duration::from_millis(80)), // まだ入り終わっていないことがある
+        let before = caret::text_before(pid, length);
+        if before.as_deref() == Some(text) {
+            return Some(true);
         }
+        readable = before.is_some();
+        std::thread::sleep(Duration::from_millis(80)); // まだ入り終わっていない・読めるようになっていないことがある
     }
-    None
+    if readable { None } else { Some(false) }
 }

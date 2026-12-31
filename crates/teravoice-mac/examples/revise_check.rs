@@ -24,6 +24,24 @@ unsafe extern "C" {
     fn CGEventSetFlags(event: P, flags: u64);
     fn CGEventPost(tap: u32, event: P);
     fn CGEventSourceCreate(state: i32) -> P;
+    fn CGEventCreateMouseEvent(source: P, kind: u32, position: Point, button: u32) -> P;
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+/// ページの真ん中あたりをクリックして、入力欄にカーソルを置く。
+fn click() {
+    let position = Point { x: 500.0, y: 450.0 };
+    for kind in [5, 1, 2] {
+        // SAFETY: 公開 API。短い試験なので解放しない。
+        unsafe { CGEventPost(0, CGEventCreateMouseEvent(CGEventSourceCreate(1), kind, position, 0)) };
+        nap(100);
+    }
 }
 
 const CMD: u64 = 1 << 20;
@@ -76,8 +94,9 @@ fn serve() -> String {
                 }
             }
             let request = String::from_utf8_lossy(&request).into_owned();
-            let page = "<!doctype html><meta charset=utf-8><textarea id=t autofocus rows=9 cols=60></textarea>\
-                <script>t.focus();t.oninput=()=>fetch('/',{method:'POST',body:t.value})</script>";
+            let page = "<!doctype html><meta charset=utf-8><textarea id=t autofocus style=position:fixed;inset:0;width:100%;height:100%></textarea>\
+                <script>const send=()=>fetch('/',{method:'POST',body:t.value||'(ready)'});\
+                t.oninput=send;t.onfocus=()=>document.hasFocus()&&send();t.focus()</script>";
             if let Some((_, body)) = request.strip_prefix("POST").and_then(|r| r.split_once("\r\n\r\n")) {
                 *PAGE.lock().unwrap() = body.into();
             }
@@ -92,12 +111,12 @@ fn serve() -> String {
 }
 
 fn run(program: &str, arguments: &[&str]) {
-    let status = Command::new(program).args(arguments).status().unwrap();
-    println!("  {program} {arguments:?}: {status}");
+    println!("{program} {arguments:?}");
+    let _ = Command::new(program).args(arguments).spawn().unwrap(); // 起動を待たない
 }
 
 /// 前面の入力欄に、話しながら入れて、離してから直す。`read` は結果の読み方。
-fn check(name: &str, bundle_id: &str, read: &dyn Fn(i32) -> String) -> bool {
+fn check(name: &str, bundle_id: &str, browser: bool, read: &dyn Fn(i32) -> String) -> bool {
     println!("== {name}");
     for _ in 0..40 {
         if insert::frontmost().is_some_and(|t| t.bundle_id.as_deref() == Some(bundle_id)) {
@@ -107,17 +126,25 @@ fn check(name: &str, bundle_id: &str, read: &dyn Fn(i32) -> String) -> bool {
     }
     let front = insert::frontmost().unwrap();
     println!("  最前面: {front:?}");
-    nap(3000);
+    nap(2000);
+    for _ in 0..20 {
+        if !browser || PAGE.lock().unwrap().contains("(ready)") {
+            break;
+        }
+        click();
+        nap(1000);
+    }
+    nap(1000);
     press();
     let touches = TOUCH.count();
+    caret::wake(&front);
     PIECES.iter().for_each(|p| {
         insert::type_text(p);
         nap(300);
     });
     release();
-    nap(500);
+    nap(1500); // 整形の答えを待つ間
     let from = PIECES.concat();
-    println!("  カーソルの前: {:?}", caret::text_before(front.pid, from.encode_utf16().count()));
     let started = Instant::now();
     let write = |text: &str| insert::type_text(text);
     let outcome = revise(front.pid, &from, POLISHED, write, || TOUCH.count() == touches);
@@ -161,21 +188,22 @@ fn main() {
         };
         std::fs::write("/tmp/revise.txt", "").unwrap();
         run("open", &["-a", "TextEdit", "/tmp/revise.txt"]);
-        note("TextEdit", check("TextEdit", "com.apple.TextEdit", &|pid| caret::text_before(pid, 200).unwrap_or_default()));
+        note("TextEdit", check("TextEdit", "com.apple.TextEdit", false, &|pid| caret::text_before(pid, 200).unwrap_or_default()));
 
         let url = serve();
         let page = |_| PAGE.lock().unwrap().clone();
         run("open", &["-a", "Safari", &url]);
-        note("Safari", check("Safari", "com.apple.Safari", &page));
+        note("Safari", check("Safari", "com.apple.Safari", true, &page));
         PAGE.lock().unwrap().clear();
         run("open", &["-na", "Google Chrome", "--args", "--no-first-run", "--no-default-browser-check", "--user-data-dir=/tmp/chrome", &url]);
-        note("Chrome", check("Chrome", "com.google.Chrome", &page));
+        note("Chrome", check("Chrome", "com.google.Chrome", true, &page));
 
         let script = "#!/bin/zsh\nexport LANG=en_US.UTF-8\nsetopt combining_chars\nx=''\nvared -p '> ' x\nprint -r -- $x > /tmp/terminal.txt\nsleep 60\n";
         std::fs::write("/tmp/revise.command", script).unwrap();
         run("chmod", &["+x", "/tmp/revise.command"]);
+        nap(300);
         run("open", &["-a", "Terminal", "/tmp/revise.command"]);
-        note("Terminal", check("Terminal", "com.apple.Terminal", &|_| {
+        note("Terminal", check("Terminal", "com.apple.Terminal", false, &|_| {
             physical(36, true, 0);
             physical(36, false, 0);
             nap(1000);

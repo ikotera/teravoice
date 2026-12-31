@@ -9,7 +9,7 @@ use teravoice_core::session::SessionId;
 use teravoice_core::{InsertMethod, text};
 use teravoice_mac::activity::Activity;
 use teravoice_mac::insert::{self, Paster, Target};
-use teravoice_mac::permissions;
+use teravoice_mac::{caret, permissions};
 use teravoice_mac::revise::{Outcome, revise};
 use teravoice_mac::touch::Touch;
 
@@ -30,6 +30,8 @@ pub struct Start {
     pub method: InsertMethod,
     /// 記録用のエンジンの名前。
     pub engine: String,
+    /// 離した後に、入れた文章を直すことがある。
+    pub revises: bool,
     /// 押した時の `Touch::count`。
     pub touches: u32,
     /// 終わるまで、macOS に間引かれないようにする。
@@ -62,6 +64,9 @@ impl Writer {
         for job in jobs {
             match job {
                 Job::Begin(id, start) => {
+                    if let Some(target) = start.target.as_ref().filter(|_| start.revises) {
+                        caret::wake(target);
+                    }
                     let paster = Paster::default();
                     self.sessions.insert(id, Session { start, paster, blocked: false, first_insert: None, inserts: 0 });
                 }

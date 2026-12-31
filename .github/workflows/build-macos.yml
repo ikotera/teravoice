@@ -49,7 +49,9 @@ jobs:
         timeout-minutes: 5
 
       - name: 入れた文章をその場で直す（実際のアプリで。合成のキー入力を使うので、ここでだけ動かす）
-        run: cargo run --locked -p teravoice-mac --example revise_check
+        run: |
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" || true
+          cargo run --locked -p teravoice-mac --example revise_check
         timeout-minutes: 5
 
       - name: 設定画面の部品（画面には出さず、操作が設定ファイルに届くことを確かめる）

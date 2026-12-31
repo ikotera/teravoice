@@ -296,8 +296,9 @@ impl Controller {
             InsertTiming::WhileSpeaking => self.config.method_for(target.as_ref().and_then(|t| t.bundle_id.as_deref())),
         };
         let engine = format!("{:?}", self.config.engine);
+        let revises = polish.is_some() && self.config.insert.timing == InsertTiming::WhileSpeaking;
         let touches = self.touch.count();
-        self.write(Job::Begin(id, writer::Start { pressed, target, method, engine, touches, _activity: activity }));
+        self.write(Job::Begin(id, writer::Start { pressed, target, method, engine, revises, touches, _activity: activity }));
     }
 
     fn write(&self, job: Job) {

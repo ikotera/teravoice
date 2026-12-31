@@ -1,5 +1,6 @@
 //! カーソルの前の文字を、アクセシビリティで読む。読めないアプリもある。
 use crate::ffi::{self, P};
+use crate::insert::Target;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_foundation::NSString;
@@ -39,6 +40,40 @@ fn attribute(element: &Owned, name: &str) -> Option<Owned> {
         ffi::AXUIElementCopyAttributeValue(element.0, Retained::as_ptr(&name).cast::<c_void>(), &mut value)
     };
     if status == 0 { owned(value) } else { None }
+}
+
+/// 後で `text_before` で読めるようにしておく。ブラウザーなどは、頼まれてから内容を出すまでに 2 秒ほどかかる。
+pub fn wake(target: &Target) {
+    if text_before(target.pid, 1).is_some() {
+        return;
+    }
+    // Electron のアプリは前者で応じる（ほかのアプリでは何も起きない）。Chromium のブラウザーは、エラーを返しつつ後者で応じる
+    set(target.pid, "AXManualAccessibility");
+    let id = target.bundle_id.as_deref().unwrap_or_default();
+    if CHROMIUM.iter().any(|prefix| id.starts_with(prefix)) {
+        set(target.pid, "AXEnhancedUserInterface");
+    }
+}
+
+const CHROMIUM: [&str; 7] = [
+    "com.google.Chrome",
+    "com.microsoft.edgemac",
+    "com.brave.Browser",
+    "com.vivaldi.Vivaldi",
+    "com.operasoftware.Opera",
+    "company.thebrowser.",
+    "org.chromium.",
+];
+
+fn set(pid: i32, name: &str) {
+    let name = NSString::from_str(name);
+    // SAFETY: 公開 API。作った参照は Owned が解放する。kCFBooleanTrue は定数。
+    unsafe {
+        if let Some(app) = owned(ffi::AXUIElementCreateApplication(pid)) {
+            ffi::AXUIElementSetMessagingTimeout(app.0, TIMEOUT);
+            ffi::AXUIElementSetAttributeValue(app.0, Retained::as_ptr(&name).cast::<c_void>(), ffi::kCFBooleanTrue);
+        }
+    }
 }
 
 /// 入力欄のカーソルの前にある `length`（UTF-16 の数）文字。文字を選択しているときは空。

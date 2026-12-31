@@ -55,6 +55,7 @@ unsafe extern "C" {
     pub fn AXUIElementCreateApplication(pid: i32) -> P;
     pub fn AXUIElementSetMessagingTimeout(element: P, seconds: f32) -> i32;
     pub fn AXUIElementCopyAttributeValue(element: P, attribute: *const c_void, value: *mut P) -> i32;
+    pub fn AXUIElementSetAttributeValue(element: P, attribute: *const c_void, value: P) -> i32;
     pub fn AXUIElementCopyParameterizedAttributeValue(
         element: P,
         attribute: *const c_void,
